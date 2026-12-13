@@ -729,22 +729,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hialo"
-version = "0.1.0"
-dependencies = [
- "dirs 5.0.1",
- "open",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "trash",
- "walkdir",
- "window-vibrancy 0.5.3",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1192,6 +1176,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
+name = "hialo"
+version = "0.1.0"
+dependencies = [
+ "dirs 5.0.1",
+ "open",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "trash",
+ "walkdir",
+ "window-vibrancy 0.5.3",
+]
+
+[[package]]
 name = "html5ever"
 version = "0.40.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1234,6 +1234,12 @@ dependencies = [
  "http-body",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "http-range"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2149c4b4b83390c71fab669730347d578ec6bdf759f2160c581ad8b8819733b4"
 
 [[package]]
 name = "httparse"
@@ -2996,6 +3002,7 @@ dependencies = [
  "gtk",
  "heck",
  "http",
+ "http-range",
  "jni",
  "libc",
  "log",

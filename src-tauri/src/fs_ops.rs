@@ -199,6 +199,9 @@ pub fn mover(origenes: &[String], destino: &str) -> io::Result<()> {
         if o.is_dir() && dir.starts_with(o) {
             return Err(io::Error::other("No se puede mover una carpeta dentro de sí misma"));
         }
+        if o.parent() == Some(dir) {
+            continue; // ya está en el destino
+        }
         let dest = destino_libre(dir, nombre);
         if fs::rename(o, &dest).is_err() {
             // Otra unidad: copiar y borrar.
@@ -229,6 +232,17 @@ pub fn crear_carpeta(dir: &str, nombre: &str) -> io::Result<String> {
     let dest = Path::new(dir).join(nombre);
     fs::create_dir(&dest)?;
     Ok(dest.to_string_lossy().into_owned())
+}
+
+/// Lee el inicio de un archivo de texto para la vista previa (máx. `max` bytes).
+pub fn leer_texto(ruta: &str, max: usize) -> io::Result<String> {
+    use std::io::Read;
+    let mut buf = Vec::with_capacity(max.min(64 * 1024));
+    fs::File::open(ruta)?.take(max as u64).read_to_end(&mut buf)?;
+    if buf.iter().take(4096).any(|&b| b == 0) {
+        return Err(io::Error::other("Archivo binario"));
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 pub fn a_papelera(rutas: &[String]) -> Result<(), String> {
@@ -281,5 +295,17 @@ mod tests {
         mover(&[d.join("f").to_string_lossy().into()], d.join("c").to_str().unwrap()).unwrap();
         assert!(d.join("c/f").exists());
         assert!(mover(&[d.join("c").to_string_lossy().into()], d.join("c").to_str().unwrap()).is_err());
+        // Mover a la misma carpeta no debe duplicar nada.
+        mover(&[d.join("c/f").to_string_lossy().into()], d.join("c").to_str().unwrap()).unwrap();
+        assert_eq!(fs::read_dir(d.join("c")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn lee_texto_y_rechaza_binario() {
+        let d = tmp("texto");
+        fs::write(d.join("t.txt"), "hola mundo").unwrap();
+        fs::write(d.join("b.bin"), [0u8, 1, 2]).unwrap();
+        assert_eq!(leer_texto(d.join("t.txt").to_str().unwrap(), 4).unwrap(), "hola");
+        assert!(leer_texto(d.join("b.bin").to_str().unwrap(), 10).is_err());
     }
 }

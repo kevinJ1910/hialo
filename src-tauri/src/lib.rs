@@ -61,6 +61,11 @@ fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
 }
 
 #[tauri::command]
+fn leer_texto(ruta: String) -> Res<String> {
+    e(fs_ops::leer_texto(&ruta, 64 * 1024))
+}
+
+#[tauri::command]
 fn eliminar(rutas: Vec<String>) -> Res<()> {
     fs_ops::a_papelera(&rutas)
 }
@@ -99,7 +104,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             listar_dir, buscar, unidades, accesos_rapidos, carpeta_padre, abrir,
-            copiar, mover, renombrar, crear_carpeta, eliminar, aplicar_efecto
+            copiar, mover, renombrar, crear_carpeta, eliminar, leer_texto, aplicar_efecto
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la aplicación");
