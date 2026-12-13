@@ -12,5 +12,6 @@ pub mod listado;
 pub mod modelo;
 pub mod operaciones;
 pub mod tamanos;
+pub mod uso;
 
 pub use error::{Error, Resultado};

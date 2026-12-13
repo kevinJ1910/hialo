@@ -25,5 +25,9 @@ criterion.workspace = true
 name = "listado"
 harness = false
 
+[[bench]]
+name = "uso"
+harness = false
+
 [lints]
 workspace = true
