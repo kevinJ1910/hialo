@@ -27,6 +27,10 @@
 - **Reglas** (condición → acción) con simulación antes de aplicar y modo automático para carpetas como Descargas.
 - **Duplicados** por tamaño y BLAKE3, con revisión de qué copia conservar antes de enviar el resto a la papelera.
 - **Renombrado masivo** (F2 con varios elementos): plantillas, contador, buscar y reemplazar con expresiones regulares y vista previa.
+- **Git**: rama actual, commits por subir o bajar y el estado de cada archivo (M, A, U, D, !) en la lista; diff rápido con clic derecho › «Ver cambios».
+- **Terminal integrada** (Ctrl+`): PowerShell, cmd o tu shell bajo los paneles; sigue la carpeta que estás viendo sin interrumpir un programa en marcha.
+- **Limpieza de proyectos**: detecta proyectos Node, Rust, Python, Java, .NET y Flutter y muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones; se envían a la papelera y se pueden recuperar.
+- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed… o el que configures, con sus argumentos.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento
@@ -50,6 +54,8 @@
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | Ctrl+K | Paleta de comandos |
 | Ctrl+Shift+M | Mapa de uso de disco |
+| Ctrl+` | Mostrar u ocultar la terminal |
+| Ctrl+Shift+E | Abrir en mi editor |
 | F5 | Actualizar |
 
 ## Desarrollo

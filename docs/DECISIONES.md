@@ -84,6 +84,10 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | regex | buscar y reemplazar con expresiones en el renombrado masivo, con límite de tamaño (D-025) | core |
 | pulldown-cmark | Markdown a HTML para la vista previa, sin HTML crudo (D-019) | app |
 | syntect (sin oniguruma) | resaltado de sintaxis en Rust con el paquete de lenguajes de Sublime (D-019) | app |
+| git2 (sin `https` ni `ssh`) | estado, rama y diff leyendo el repositorio local con libgit2; sin red ni OpenSSL (D-026) | core |
+| portable-pty | pseudoterminal multiplataforma (ConPTY en Windows) para la terminal integrada (D-027) | app |
+| sysinfo (función `system`) | saber si la terminal tiene un programa en marcha antes de escribir en ella (D-027) | platform |
+| @xterm/xterm, @xterm/addon-fit | emulador de terminal en la interfaz, cargado solo al abrir la terminal (D-027) | app/ui |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -185,3 +189,35 @@ sigue siendo idéntica a la que se conserva; si algo cambió, no se borra nada d
 Primero todo pasa a nombres temporales y luego a los finales, así funcionan intercambios como a↔b. Si un paso falla se
 deshacen los anteriores. Rust vuelve a calcular los nombres al aplicar (no se fía de la vista previa) y rechaza el lote si hay
 nombres inválidos, repetidos o que chocan con archivos existentes. Todo queda como una sola acción de deshacer.
+
+## D-026 · Git con libgit2 y solo lectura (fase 5)
+
+Se eligió `git2` frente a `gix` porque su `status` y su diff son maduros y estables; se compila sin `https` ni `ssh`, así que
+no hay OpenSSL ni acceso a red. Hialo solo lee: rama, commits por subir o bajar, el cambio de cada hijo de la carpeta (una
+carpeta toma el más importante de su contenido; lo ignorado dentro de una carpeta con seguimiento no la marca como ignorada)
+y el diff de un archivo frente a HEAD. Las rutas se pasan como pathspec literal para que `*` o `[` no se interpreten. No se
+ejecuta el programa `git`.
+
+## D-027 · Terminal integrada que sigue la carpeta sin escribir a ciegas (fase 5)
+
+`portable-pty` abre el intérprete configurado (por defecto PowerShell 7, Windows PowerShell o cmd; en Linux/macOS `$SHELL`)
+y la salida llega en bruto a xterm.js por un canal binario de Tauri. Para seguir la carpeta del panel, Rust escribe el cambio
+de directorio solo si el intérprete no tiene procesos hijos (no hay un programa en marcha) y cita la ruta según el
+intérprete: comillas simples dobladas en PowerShell (también las tipográficas), `'\''` en sh/bash/zsh y escapes en fish. En
+cmd las comillas no impiden expandir `%VAR%` ni `!VAR!`, así que esas rutas no se siguen; tampoco ninguna con caracteres de
+control. Si está ocupada, la interfaz lo indica y reintenta cuando el programa termina. Se puede desactivar.
+
+## D-028 · Limpieza de proyectos solo de carpetas regenerables y a la papelera (fase 5)
+
+Se detectan proyectos Node, Rust, Python, Java (Maven/Gradle), .NET, Flutter y Go por sus archivos de la raíz y solo se
+proponen carpetas que su herramienta vuelve a generar, directamente bajo la raíz y sin enlaces. Las ambiguas exigen señales:
+`target` de Rust debe tener `CACHEDIR.TAG` o `.rustc_info.json`, el de Maven `classes` o `maven-status`, y un entorno
+virtual `pyvenv.cfg` (además no se marca por defecto). `dist` nunca se propone porque puede ser código propio. Justo antes
+de limpiar, Rust vuelve a comprobar cada carpeta; todo va por la cola a la papelera y se deshace con Ctrl+Z.
+
+## D-029 · «Abrir en mi editor» sin intérprete de comandos (fase 5)
+
+El editor se busca en el PATH (en Windows con PATHEXT, porque `code` es `code.cmd`) o se da su ruta completa. Los
+argumentos son una lista y `{ruta}` se sustituye dentro de cada uno; nunca se unen en una cadena ni pasan por un shell (la
+biblioteca estándar de Rust escapa los argumentos de los `.cmd` y rechaza los que no se pueden escapar). Por defecto se usa
+el primero que se encuentre: VS Code, Cursor, VSCodium, Zed, Sublime Text, Notepad++, IntelliJ IDEA o el Bloc de notas.
