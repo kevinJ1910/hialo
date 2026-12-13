@@ -34,6 +34,8 @@ pub enum Error {
     Regla(String),
     #[error("Git: {0}")]
     Git(String),
+    #[error("{0}")]
+    Boveda(String),
 }
 
 /// Mensaje en español para los errores de disco más comunes; el resto se muestra tal cual.

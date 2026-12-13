@@ -1,4 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
+import type { Avance, AvanceVersiones, CarpetaVersionada, ContenidoBoveda, PerfilSync, PlanSync, ResumenSync, TextoVersion, Version } from './tipos';
 import type { AvanceProyectos, Config, DiffGit, Editor, EstadoGit, Proyecto, SeguirTerminal, Terminal } from './tipos';
 import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
@@ -9,6 +10,14 @@ export const nativo = '__TAURI_INTERNALS__' in window;
 
 function llamar<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return nativo ? tauri.invoke<T>(cmd, args) : (simulacion.invocar(cmd, args ?? {}) as Promise<T>);
+}
+
+/** En Tauri, un canal para el avance; en la simulación, la función tal cual. */
+function canal<T>(fn: (d: T) => void): unknown {
+  if (!nativo) return fn;
+  const c = new tauri.Channel<T>();
+  c.onmessage = fn;
+  return c;
 }
 
 export const api = {
@@ -110,6 +119,34 @@ export const api = {
   redimensionarTerminal: (id: number, columnas: number, filas: number) => llamar<void>('redimensionar_terminal', { id, columnas, filas }),
   cerrarTerminal: (id: number) => llamar<void>('cerrar_terminal', { id }),
   terminalIr: (id: number, carpeta: string) => llamar<SeguirTerminal>('terminal_ir', { id, carpeta }),
+  // Fase 6: historial de versiones, bóveda cifrada y sincronización.
+  carpetasVersionadas: () => llamar<CarpetaVersionada[]>('carpetas_versionadas'),
+  activarVersiones: (carpeta: string, dias: number, maxMb: number, avance: (a: AvanceVersiones) => void) =>
+    llamar<void>('activar_versiones', { carpeta, dias, maxMb, avance: canal(avance) }),
+  desactivarVersiones: (carpeta: string, borrar: boolean) => llamar<void>('desactivar_versiones', { carpeta, borrar }),
+  versionesDe: (ruta: string) => llamar<Version[]>('versiones_de', { ruta }),
+  versionesEliminadas: (carpeta: string) => llamar<Version[]>('versiones_eliminadas', { carpeta }),
+  textoVersion: (id: number) => llamar<TextoVersion>('texto_version', { id }),
+  restaurarVersion: (id: number, comoCopia: boolean) => llamar<string>('restaurar_version', { id, comoCopia }),
+  esBoveda: (ruta: string) => llamar<boolean>('es_boveda', { ruta }),
+  bovedaAbierta: (ruta: string) => llamar<boolean>('boveda_abierta', { ruta }),
+  crearBoveda: (carpeta: string, nombre: string, contrasena: string) => llamar<string>('crear_boveda', { carpeta, nombre, contrasena }),
+  abrirBoveda: (ruta: string, contrasena: string) => llamar<ContenidoBoveda>('abrir_boveda', { ruta, contrasena }),
+  cerrarBoveda: (ruta: string) => llamar<void>('cerrar_boveda', { ruta }),
+  contenidoBoveda: (ruta: string) => llamar<ContenidoBoveda>('contenido_boveda', { ruta }),
+  agregarABoveda: (ruta: string, rutas: string[], quitarOriginales: boolean, avance: (a: Avance) => void) =>
+    llamar<ContenidoBoveda>('agregar_a_boveda', { ruta, rutas, quitarOriginales, avance: canal(avance) }),
+  extraerDeBoveda: (ruta: string, ids: string[], destino: string) => llamar<string[]>('extraer_de_boveda', { ruta, ids, destino }),
+  quitarDeBoveda: (ruta: string, ids: string[]) => llamar<ContenidoBoveda>('quitar_de_boveda', { ruta, ids }),
+  recuperarEnBoveda: (ruta: string, ids: string[]) => llamar<ContenidoBoveda>('recuperar_en_boveda', { ruta, ids }),
+  vaciarPapeleraBoveda: (ruta: string) => llamar<ContenidoBoveda>('vaciar_papelera_boveda', { ruta }),
+  cambiarContrasenaBoveda: (ruta: string, actual: string, nueva: string) => llamar<void>('cambiar_contrasena_boveda', { ruta, actual, nueva }),
+  sincronizaciones: () => llamar<PerfilSync[]>('sincronizaciones'),
+  guardarSincronizacion: (perfil: PerfilSync) => llamar<void>('guardar_sincronizacion', { perfil }),
+  borrarSincronizacion: (id: string) => llamar<void>('borrar_sincronizacion', { id }),
+  planificarSincronizacion: (perfil: PerfilSync) => llamar<PlanSync>('planificar_sincronizacion', { perfil }),
+  ejecutarSincronizacion: (perfil: PerfilSync, elegidas: string[], avance: (a: Avance) => void) =>
+    llamar<ResumenSync>('ejecutar_sincronizacion', { perfil, elegidas, avance: canal(avance) }),
   leerConfig: () => llamar<Config>('leer_config'),
   guardarConfig: (config: Config) => llamar<void>('guardar_config', { config }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
@@ -117,7 +154,7 @@ export const api = {
   vigilar: (canal: string, ruta: string | null) => llamar<void>('vigilar', { canal, ruta }),
 };
 
-type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[]; regla: { nombre: string; tarea: number }; 'terminal-fin': number };
+type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[]; regla: { nombre: string; tarea: number }; 'terminal-fin': number; 'boveda-cerrada': string };
 
 export function escuchar<K extends keyof Eventos>(evento: K, fn: (d: Eventos[K]) => void): void {
   if (nativo) void listen<Eventos[K]>(evento, (e) => fn(e.payload));

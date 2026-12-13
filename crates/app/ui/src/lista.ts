@@ -25,6 +25,8 @@ export class ListaVirtual {
   readonly lienzo = el('div', 'lienzo');
   private items: Entrada[] = [];
   private vivos = new Map<string, HTMLElement>();
+  /** Datos con los que se pintó cada fila viva, para rehacerla si cambian al recargar. */
+  private pintadas = new Map<string, Entrada>();
   /** Sin agrupar hay un único grupo sin título. */
   private grupos: Grupo[] = [];
   private cabeceras = new Map<string, HTMLElement>();
@@ -56,6 +58,7 @@ export class ListaVirtual {
       this.vista = vista;
       this.vivos.forEach((n) => n.remove());
       this.vivos.clear();
+      this.pintadas.clear();
     }
     this.cabeceras.forEach((n) => n.remove());
     this.cabeceras.clear();
@@ -152,6 +155,11 @@ export class ListaVirtual {
         const e = this.items[i];
         visibles.add(e.ruta);
         let n = this.vivos.get(e.ruta);
+        const previa = this.pintadas.get(e.ruta);
+        if (n && previa !== e && previa && cambiada(previa, e)) {
+          n.remove();
+          n = undefined;
+        }
         const j = i - g.inicio, fila = f0 + cab + Math.floor(j / this.cols), col = j % this.cols;
         if (!n) {
           n = this.plantilla.crear(e, i);
@@ -162,6 +170,7 @@ export class ListaVirtual {
           this.vivos.set(e.ruta, n);
           this.lienzo.append(n);
         }
+        this.pintadas.set(e.ruta, e);
         n.dataset.i = String(i);
         n.style.transform = `translate(${col * ancho}px, ${fila * alto}px)`;
         if (this.vista !== 'lista') n.style.width = `${ancho}px`;
@@ -171,6 +180,7 @@ export class ListaVirtual {
       if (!visibles.has(ruta)) {
         n.remove();
         this.vivos.delete(ruta);
+        this.pintadas.delete(ruta);
       }
     }
     for (const [clave, c] of this.cabeceras) {
@@ -189,4 +199,9 @@ export class ListaVirtual {
     if (y < this.cont.scrollTop) this.cont.scrollTop = y;
     else if (y + alto > this.cont.scrollTop + this.cont.clientHeight) this.cont.scrollTop = y + alto - this.cont.clientHeight;
   }
+}
+
+/** ¿Cambió algo visible de un elemento entre dos lecturas de la misma carpeta? */
+function cambiada(a: Entrada, b: Entrada): boolean {
+  return a.modificado !== b.modificado || a.tamano !== b.tamano || a.nombre !== b.nombre || a.tipo !== b.tipo;
 }

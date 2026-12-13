@@ -28,9 +28,10 @@ export function menu(x: number, y: number, items: ItemMenu[]): void {
     m.append(d);
   }
   m.classList.remove('oculto');
-  const r = m.getBoundingClientRect();
-  m.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
-  m.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  // offsetWidth/Height no se ven afectados por la animación de escala de entrada.
+  const w = m.offsetWidth, h = Math.min(m.offsetHeight, innerHeight - 16);
+  m.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
 }
 export const cerrarMenu = (): void => $('#menu').classList.add('oculto');
 

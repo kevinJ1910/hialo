@@ -264,3 +264,16 @@ export interface Herramientas { editor: string; argumentos: string[]; terminal: 
 export interface Config { herramientas: Herramientas; [otro: string]: unknown }
 export interface Terminal { id: number; interprete: string }
 export type SeguirTerminal = 'hecho' | 'ocupada' | 'no_citable';
+
+// ---------------------------------------------------------------- fase 6: versiones, bóveda, sincronización
+export interface CarpetaVersionada { ruta: string; dias: number; max_bytes: number; versiones: number; archivos: number; bytes: number }
+export interface Version { id: number; ruta: string; tamano: number; modificado: number; guardado: number }
+export interface TextoVersion { texto: string; binario: boolean; truncado: boolean }
+export interface AvanceVersiones { archivos: number; guardados: number }
+export interface ElementoBoveda { id: string; ruta: string; tamano: number; modificado: number; agregado: number; eliminado: number | null }
+export interface ContenidoBoveda { elementos: ElementoBoveda[]; papelera: ElementoBoveda[] }
+export interface Avance { hechos: number; total: number; actual: string }
+export interface PerfilSync { id: string; nombre: string; origen: string; destino: string; sobrantes: boolean; excluir: string[] }
+export interface CopiaSync { ruta: string; tamano: number; motivo: 'nuevo' | 'modificado' }
+export interface PlanSync { copias: CopiaSync[]; sobrantes: string[]; bytes: number; iguales: number }
+export interface ResumenSync { copiados: number; respaldados: number; bytes: number; respaldo: string | null }

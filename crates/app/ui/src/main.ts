@@ -1,3 +1,6 @@
+import { abrirBoveda, bovedasConocidas, crearBoveda } from './componentes/Boveda';
+import { abrirHistorialCarpeta, refrescarVersionadas } from './componentes/Versiones';
+import { abrirSincronizacion } from './componentes/Sincronizar';
 import { abrirEnEditor, abrirLimpieza } from './componentes/Desarrollo';
 import { alternarTerminal, iniciarTerminal } from './componentes/Terminal';
 // Punto de entrada: monta la ventana, la disposición de paneles y los atajos de teclado.
@@ -231,6 +234,10 @@ function acciones(): Accion[] {
     { nombre: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', ejecutar: () => void abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta]) },
     { nombre: 'Terminal integrada', icono: '>_', atajo: 'Ctrl+`', ejecutar: () => alternarTerminal() },
     { nombre: 'Limpiar proyectos (node_modules, target…)', icono: '🧹', ejecutar: () => abrirLimpieza(p.ruta) },
+    { nombre: 'Historial de versiones de esta carpeta', icono: '🕘', ejecutar: () => abrirHistorialCarpeta(p.ruta) },
+    { nombre: 'Nueva bóveda cifrada', icono: '🔐', ejecutar: () => crearBoveda(p.ruta) },
+    ...bovedasConocidas().map((b) => ({ nombre: `Abrir bóveda «${b.split(/[\\/]/).pop()!.replace(/\.boveda$/, '')}»`, icono: '🔒', ejecutar: () => abrirBoveda(b) })),
+    { nombre: 'Sincronizar con otra unidad', icono: '⇄', ejecutar: () => abrirSincronizacion(p.ruta) },
     ...(p.git ? [{ nombre: `Git: ir a la raíz del repositorio (${p.git.rama})`, icono: '⎇', ejecutar: () => void p.ir(p.git!.raiz) }] : []),
   ];
 }
@@ -246,6 +253,7 @@ async function arrancar(): Promise<void> {
   iniciarMapaUso($('#mapa'));
   iniciarOrganizar($('#organizar'));
   iniciarTerminal($('#terminal'));
+  void refrescarVersionadas();
   void iniciarHerramientas();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();

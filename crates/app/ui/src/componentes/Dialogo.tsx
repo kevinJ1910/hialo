@@ -1,6 +1,6 @@
 // Ventana modal reutilizable para las herramientas (reglas, duplicados, renombrado…).
 // Mientras hay una abierta, los atajos de la lista no se aplican (ver `modalAbierto` en main.ts).
-import { onCleanup, onMount, type JSX } from 'solid-js';
+import { createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 
 export function Dialogo(props: { titulo: string; ancho?: number; alCerrar: () => void; pie?: JSX.Element; children: JSX.Element }) {
@@ -13,7 +13,8 @@ export function Dialogo(props: { titulo: string; ancho?: number; alCerrar: () =>
   };
   onMount(() => {
     window.addEventListener('keydown', tecla, true);
-    hoja.querySelector<HTMLElement>('input, select, button')?.focus();
+    // Primero un campo de texto (p. ej. la contraseña); si no hay, el primer botón.
+    (hoja.querySelector<HTMLElement>('input:not([type=checkbox]):not([type=radio]), textarea') ?? hoja.querySelector<HTMLElement>('select, button'))?.focus();
   });
   onCleanup(() => window.removeEventListener('keydown', tecla, true));
   return (
@@ -46,3 +47,27 @@ export function abrirModal(crear: (cerrar: () => void) => JSX.Element): () => vo
 }
 
 export const modalAbierto = (): boolean => !!document.querySelector('.modal');
+
+/** Botón peligroso que pide un segundo clic antes de actuar (para lo que no se puede deshacer). */
+export function BotonConfirmar(props: { texto: string; accion: () => void; deshabilitado?: boolean }) {
+  const [armado, setArmado] = createSignal(false);
+  let t = 0;
+  onCleanup(() => clearTimeout(t));
+  return (
+    <button
+      class="peligro-b"
+      disabled={props.deshabilitado}
+      onClick={() => {
+        if (armado()) {
+          setArmado(false);
+          props.accion();
+        } else {
+          setArmado(true);
+          t = window.setTimeout(() => setArmado(false), 4000);
+        }
+      }}
+    >
+      {armado() ? '¿Seguro? No se puede deshacer · pulsa otra vez' : props.texto}
+    </button>
+  );
+}

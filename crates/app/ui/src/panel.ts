@@ -4,6 +4,9 @@ import { api, urlMiniatura } from './api';
 import { abrirMapaUso } from './componentes/MapaUso';
 import { abrirDiff, abrirEnEditor, abrirLimpieza, menuRama, MARCADORES_PROYECTO, LETRA_GIT, NOMBRE_CAMBIO, NOMBRE_TIPO } from './componentes/Desarrollo';
 import { abrirTerminal } from './componentes/Terminal';
+import { abrirBoveda, bovedasConocidas, crearBoveda } from './componentes/Boveda';
+import { abrirHistorialCarpeta, abrirVersiones, carpetaVersionada } from './componentes/Versiones';
+import { abrirSincronizacion } from './componentes/Sincronizar';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { abrirEtiquetar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
@@ -639,7 +642,10 @@ export class Panel {
   abrir(ruta: string, nuevaPestana = false): void {
     const e = this.porRuta(ruta);
     if (!e) return;
-    if (e.es_dir) void (nuevaPestana ? this.nuevaPestana(ruta, false) : this.ir(ruta));
+    // Una bóveda se abre con su contraseña en lugar de entrar en la carpeta (su contenido está cifrado).
+    if (e.es_dir && e.nombre.endsWith('.boveda'))
+      void api.esBoveda(ruta).then((si) => (si ? abrirBoveda(ruta) : nuevaPestana ? this.nuevaPestana(ruta, false) : this.ir(ruta)));
+    else if (e.es_dir) void (nuevaPestana ? this.nuevaPestana(ruta, false) : this.ir(ruta));
     else api.abrir(ruta).catch((x) => aviso(String(x), true));
   }
 
@@ -774,6 +780,13 @@ export class Panel {
     const cambio = una && !una.es_dir && this.git && !this.tab.busqueda ? this.git.cambios[una.nombre] : undefined;
     if (una && cambio && cambio !== 'ignorado') items.push({ texto: 'Ver cambios (Git)…', icono: '±', accion: () => abrirDiff(una.ruta) });
     if (una?.es_dir) items.push({ texto: 'Abrir terminal aquí', icono: '>_', accion: () => abrirTerminal(una.ruta) });
+    if (una && !una.es_dir && carpetaVersionada(una.ruta)) items.push({ texto: 'Versiones anteriores…', icono: '🕘', accion: () => abrirVersiones(una.ruta) });
+    if (!esVirtual(this.ruta)) {
+      const rutas = sel.map((e) => e.ruta);
+      for (const b of bovedasConocidas().filter((b) => !rutas.includes(b)).slice(0, 3))
+        items.push({ texto: `Cifrar en «${nombreDe(b).replace(/\.boveda$/, '')}»…`, icono: '🔒', accion: () => abrirBoveda(b, rutas) });
+      items.push({ texto: 'Cifrar en una bóveda nueva…', icono: '🔐', accion: () => crearBoveda(this.ruta, rutas) });
+    }
     else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: 'F2', accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
     items.push('-', { texto: 'Etiquetas y colecciones…', icono: '🏷', accion: () => abrirEtiquetar(x, y, sel.map((e) => e.ruta), this.marcasFilas) });
     const coleccion = esVirtual(this.ruta) ? org.marcas.get(idDeRuta(this.ruta)) : undefined;
@@ -811,6 +824,10 @@ export class Panel {
       { texto: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', accion: () => void abrirEnEditor([this.ruta]) },
       { texto: 'Abrir terminal aquí', icono: '>_', atajo: 'Ctrl+`', accion: () => abrirTerminal(this.ruta) },
       { texto: 'Limpiar proyectos…', icono: '🧹', accion: () => abrirLimpieza(this.ruta) },
+      '-',
+      { texto: 'Historial de versiones…', icono: '🕘', accion: () => abrirHistorialCarpeta(this.ruta) },
+      { texto: 'Nueva bóveda cifrada…', icono: '🔐', accion: () => crearBoveda(this.ruta) },
+      { texto: 'Sincronizar con otra unidad…', icono: '⇄', accion: () => abrirSincronizacion(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
     ]);
   }

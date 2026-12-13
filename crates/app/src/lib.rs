@@ -8,6 +8,7 @@ mod miniaturas;
 mod organizar;
 mod previa;
 mod registro;
+mod seguridad;
 
 use hialo_core::cola::{Cola, EstadoTarea, Trabajo};
 use hialo_core::config::{Config, Rutas};
@@ -452,6 +453,7 @@ pub fn run() {
         .manage(EstadoUso::default())
         .manage(herramientas::EstadoProyectos::default())
         .manage(herramientas::EstadoTerminal::default())
+        .manage(seguridad::EstadoBovedas::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
@@ -494,6 +496,17 @@ pub fn run() {
             app.manage(organizar::EstadoOrg::new(org.clone()));
             organizar::vigilar_automaticas(app.handle(), &app.state::<organizar::EstadoOrg>());
             app.manage(cola);
+            // Historial de versiones de las carpetas marcadas.
+            let versiones = estado.rutas.as_ref().and_then(|r| match hialo_core::versiones::Versiones::abrir(&r.datos.join("versiones")) {
+                Ok(v) => Some(Arc::new(v)),
+                Err(e) => {
+                    tracing::warn!(error = %e, "sin historial de versiones");
+                    None
+                }
+            });
+            app.manage(seguridad::EstadoVersiones::new(versiones));
+            seguridad::iniciar_versiones(&app.state::<seguridad::EstadoVersiones>());
+            seguridad::iniciar_bovedas(app.handle());
             let manejador = app.handle().clone();
             let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
                 let textos: Vec<String> = carpetas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
@@ -611,6 +624,30 @@ pub fn run() {
             herramientas::redimensionar_terminal,
             herramientas::cerrar_terminal,
             herramientas::terminal_ir,
+            seguridad::carpetas_versionadas,
+            seguridad::activar_versiones,
+            seguridad::desactivar_versiones,
+            seguridad::versiones_de,
+            seguridad::versiones_eliminadas,
+            seguridad::texto_version,
+            seguridad::restaurar_version,
+            seguridad::es_boveda,
+            seguridad::boveda_abierta,
+            seguridad::crear_boveda,
+            seguridad::abrir_boveda,
+            seguridad::cerrar_boveda,
+            seguridad::contenido_boveda,
+            seguridad::agregar_a_boveda,
+            seguridad::extraer_de_boveda,
+            seguridad::quitar_de_boveda,
+            seguridad::recuperar_en_boveda,
+            seguridad::vaciar_papelera_boveda,
+            seguridad::cambiar_contrasena_boveda,
+            seguridad::sincronizaciones,
+            seguridad::guardar_sincronizacion,
+            seguridad::borrar_sincronizacion,
+            seguridad::planificar_sincronizacion,
+            seguridad::ejecutar_sincronizacion,
             nueva_ventana,
             leer_config,
             guardar_config,

@@ -31,6 +31,7 @@ pulldown-cmark.workspace = true
 syntect.workspace = true
 notify.workspace = true
 portable-pty.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

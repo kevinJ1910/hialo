@@ -195,6 +195,17 @@ class Simulacion {
   }
 
   ultimoEditor: string[] = [];
+  // Fase 6: versiones, bóvedas y sincronización simuladas (sin cifrado real: solo para la interfaz).
+  versionadas = new Map<string, { dias: number; max_bytes: number }>();
+  versionesSim: { id: number; ruta: string; tamano: number; modificado: number; guardado: number; texto: string }[] = [];
+  sigVersion = 1;
+  bovedasSim = new Map<string, { contrasena: string; abierta: boolean; elementos: { id: string; ruta: string; tamano: number; modificado: number; agregado: number; eliminado: number | null }[] }>();
+  perfilesSync = new Map<string, unknown>();
+  private contenidoBoveda(ruta: string) {
+    const b = this.bovedasSim.get(ruta);
+    if (!b?.abierta) throw 'La bóveda está bloqueada';
+    return { elementos: b.elementos.filter((e) => e.eliminado == null), papelera: b.elementos.filter((e) => e.eliminado != null) };
+  }
   sigTerminal = 0;
   terminales = new Map<number, { salida: (d: Uint8Array) => void; carpeta: string }>();
   config: Record<string, any> = { herramientas: { editor: '', argumentos: ['{ruta}'], terminal: '', seguir_carpeta: true } };
@@ -365,6 +376,108 @@ class Simulacion {
       case 'terminal_ir': { const t = this.terminales.get(a.id); if (t) (t.carpeta = a.carpeta), this.ecoTerminal(a.id, `Set-Location '${a.carpeta}'\r\n> `); return 'hecho'; }
       case 'redimensionar_terminal': return;
       case 'cerrar_terminal': this.terminales.delete(a.id); return;
+      case 'carpetas_versionadas':
+        return [...this.versionadas].map(([ruta, c]) => {
+          const vs = this.versionesSim.filter((v) => v.ruta.startsWith(ruta + S));
+          return { ruta, ...c, versiones: vs.length, archivos: new Set(vs.map((v) => v.ruta)).size, bytes: vs.reduce((t, v) => t + v.tamano, 0) };
+        });
+      case 'activar_versiones': {
+        this.versionadas.set(a.carpeta, { dias: a.dias, max_bytes: a.maxMb * 1e6 });
+        const d = nodo(a.carpeta);
+        let n = 0;
+        for (const [nombre, h] of d?.hijos ?? []) {
+          if (h.dir) continue;
+          const ruta = unir(a.carpeta, nombre);
+          this.versionesSim.push({ id: this.sigVersion++, ruta, tamano: h.tamano, modificado: h.mod, guardado: ahora - 3 * dia, texto: 'Notas de ejemplo\n- Comprar té\n- Terminar Hialo' });
+          this.versionesSim.push({ id: this.sigVersion++, ruta, tamano: h.tamano, modificado: h.mod, guardado: ahora - dia, texto: 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo' });
+          n++;
+          a.avance?.({ archivos: n, guardados: n });
+        }
+        this.versionesSim.push({ id: this.sigVersion++, ruta: unir(a.carpeta, 'borrado.txt'), tamano: 120, modificado: ahora - 9 * dia, guardado: ahora - 9 * dia, texto: 'Un archivo que ya no existe' });
+        return;
+      }
+      case 'desactivar_versiones':
+        this.versionadas.delete(a.carpeta);
+        if (a.borrar) this.versionesSim = this.versionesSim.filter((v) => !v.ruta.startsWith(a.carpeta + S));
+        return;
+      case 'versiones_de': return this.versionesSim.filter((v) => v.ruta === a.ruta).sort((x, y) => y.guardado - x.guardado).map(({ texto: _t, ...v }) => v);
+      case 'versiones_eliminadas': {
+        const ult = new Map<string, (typeof this.versionesSim)[number]>();
+        for (const v of this.versionesSim) if (v.ruta.startsWith(a.carpeta + S) && !nodo(v.ruta)) ult.set(v.ruta, v);
+        return [...ult.values()].map(({ texto: _t, ...v }) => v);
+      }
+      case 'texto_version': return { texto: this.versionesSim.find((v) => v.id === a.id)?.texto ?? '', binario: false, truncado: false };
+      case 'restaurar_version': {
+        const v = this.versionesSim.find((x) => x.id === a.id);
+        if (!v) throw 'Versión no encontrada';
+        const p = partes(v.ruta), nombre = p.pop()!, padre = 'C:\\' + p.join(S);
+        const destino = a.comoCopia ? nombre.replace(/(\.[^.]*)?$/, ' (versión)$1') : nombre;
+        nodo(padre)?.hijos?.set(destino, archivo(v.tamano, 0));
+        return unir(padre, destino);
+      }
+      case 'es_boveda': return a.ruta.toLowerCase().endsWith('.boveda');
+      case 'boveda_abierta': return !!this.bovedasSim.get(a.ruta)?.abierta;
+      case 'crear_boveda': {
+        if (String(a.contrasena).length < 8) throw 'La contraseña debe tener al menos 8 caracteres';
+        const nombre = `${a.nombre}.boveda`, ruta = unir(a.carpeta, nombre);
+        nodo(a.carpeta)?.hijos?.set(nombre, carpeta({ 'boveda.hialo': archivo(338, 0), 'indice.bin': archivo(42, 0) }));
+        this.bovedasSim.set(ruta, { contrasena: a.contrasena, abierta: true, elementos: [] });
+        return ruta;
+      }
+      case 'abrir_boveda': {
+        const b = this.bovedasSim.get(a.ruta) ?? { contrasena: 'contraseña', abierta: false, elementos: [] };
+        this.bovedasSim.set(a.ruta, b);
+        if (a.contrasena !== b.contrasena) throw 'Contraseña incorrecta';
+        b.abierta = true;
+        return this.contenidoBoveda(a.ruta);
+      }
+      case 'cerrar_boveda': { const b = this.bovedasSim.get(a.ruta); if (b) b.abierta = false; return; }
+      case 'contenido_boveda': return this.contenidoBoveda(a.ruta);
+      case 'agregar_a_boveda': {
+        const b = this.bovedasSim.get(a.ruta)!;
+        (a.rutas as string[]).forEach((r, i) => {
+          const n = nodo(r);
+          b.elementos.push({ id: `${Date.now()}-${i}`, ruta: partes(r).pop()!, tamano: n?.tamano ?? 0, modificado: n?.mod ?? ahora, agregado: Date.now(), eliminado: null });
+          a.avance?.({ hechos: i + 1, total: a.rutas.length, actual: r });
+        });
+        if (a.quitarOriginales) void this.invocar('eliminar', { rutas: a.rutas });
+        return this.contenidoBoveda(a.ruta);
+      }
+      case 'extraer_de_boveda': {
+        const b = this.bovedasSim.get(a.ruta)!;
+        return (a.ids as string[]).map((id) => {
+          const e = b.elementos.find((x) => x.id === id)!;
+          nodo(a.destino)?.hijos?.set(e.ruta, archivo(e.tamano, 0));
+          return unir(a.destino, e.ruta);
+        });
+      }
+      case 'quitar_de_boveda': case 'recuperar_en_boveda': {
+        for (const e of this.bovedasSim.get(a.ruta)!.elementos) if (a.ids.includes(e.id)) e.eliminado = cmd === 'quitar_de_boveda' ? Date.now() : null;
+        return this.contenidoBoveda(a.ruta);
+      }
+      case 'vaciar_papelera_boveda': {
+        const b = this.bovedasSim.get(a.ruta)!;
+        b.elementos = b.elementos.filter((e) => e.eliminado == null);
+        return this.contenidoBoveda(a.ruta);
+      }
+      case 'cambiar_contrasena_boveda': {
+        const b = this.bovedasSim.get(a.ruta)!;
+        if (a.actual !== b.contrasena) throw 'Contraseña incorrecta';
+        b.contrasena = a.nueva;
+        return;
+      }
+      case 'sincronizaciones': return [...this.perfilesSync.values()];
+      case 'guardar_sincronizacion': this.perfilesSync.set(a.perfil.id, a.perfil); return;
+      case 'borrar_sincronizacion': this.perfilesSync.delete(a.id); return;
+      case 'planificar_sincronizacion': {
+        const copias = [...(nodo(a.perfil.origen)?.hijos ?? [])].filter(([, h]) => !h.dir).map(([n, h], i) => ({ ruta: n, tamano: h.tamano, motivo: i % 2 ? 'modificado' : 'nuevo' }));
+        return { copias, sobrantes: a.perfil.sobrantes ? ['viejo.txt'] : [], bytes: copias.reduce((t, c) => t + c.tamano, 0), iguales: 3 };
+      }
+      case 'ejecutar_sincronizacion': {
+        const n = (a.elegidas as string[]).length;
+        for (let i = 0; i < n; i++) a.avance?.({ hechos: i + 1, total: n, actual: a.elegidas[i] });
+        return { copiados: n, respaldados: 0, bytes: 1000 * n, respaldo: null };
+      }
       case 'leer_config': return structuredClone(this.config);
       case 'guardar_config': this.config = structuredClone(a.config); return;
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';

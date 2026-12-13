@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS marcado (
     PRIMARY KEY (elemento, marca));
 CREATE TABLE IF NOT EXISTS espacios (nombre TEXT PRIMARY KEY, datos TEXT NOT NULL, actualizado INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reglas (id TEXT PRIMARY KEY, datos TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sincronizaciones (id TEXT PRIMARY KEY, datos TEXT NOT NULL);
 ";
 
 fn texto(p: &Path) -> String {
@@ -320,6 +321,26 @@ impl Organizacion {
         let mut q = bd.prepare("SELECT datos FROM reglas ORDER BY rowid")?;
         let v = q.query_map([], |f| f.get(0))?.collect::<Result<Vec<String>, _>>()?;
         Ok(v)
+    }
+
+    pub fn guardar_sincronizacion(&self, id: &str, datos: &str) -> Resultado<()> {
+        self.bd.lock().execute(
+            "INSERT INTO sincronizaciones (id, datos) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET datos = excluded.datos",
+            params![id, datos],
+        )?;
+        Ok(())
+    }
+
+    pub fn sincronizaciones(&self) -> Resultado<Vec<String>> {
+        let bd = self.bd.lock();
+        let mut q = bd.prepare("SELECT datos FROM sincronizaciones ORDER BY rowid")?;
+        let v = q.query_map([], |f| f.get(0))?.collect::<Result<Vec<String>, _>>()?;
+        Ok(v)
+    }
+
+    pub fn borrar_sincronizacion(&self, id: &str) -> Resultado<()> {
+        self.bd.lock().execute("DELETE FROM sincronizaciones WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     pub fn borrar_regla(&self, id: &str) -> Resultado<()> {

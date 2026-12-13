@@ -51,7 +51,8 @@ export const ICONO_TIPO: Record<Tipo, string> = {
   carpeta: '📁', imagen: '🖼️', video: '🎬', audio: '🎵', documento: '📄', comprimido: '🗜️', codigo: '📜', ejecutable: '⚙️', otro: '📄',
 };
 const ICONO_EXT: Record<string, string> = { pdf: '📕', txt: '📝', md: '📝', doc: '📘', docx: '📘', xls: '📗', xlsx: '📗', ppt: '📙', pptx: '📙', rs: '🦀', lnk: '🔗' };
-export const icono = (e: Pick<Entrada, 'tipo' | 'extension'>): string => ICONO_EXT[e.extension] ?? ICONO_TIPO[e.tipo];
+export const icono = (e: Pick<Entrada, 'tipo' | 'extension'> & { nombre?: string }): string =>
+  e.tipo === 'carpeta' && e.nombre?.toLowerCase().endsWith('.boveda') ? '🔐' : (ICONO_EXT[e.extension] ?? ICONO_TIPO[e.tipo]);
 
 export const NOMBRE_TIPO: Record<Tipo, string> = {
   carpeta: 'Carpeta', imagen: 'Imagen', video: 'Vídeo', audio: 'Audio', documento: 'Documento', comprimido: 'Comprimido', codigo: 'Código', ejecutable: 'Programa', otro: 'Archivo',
