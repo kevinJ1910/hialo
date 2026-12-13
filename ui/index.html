@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorador</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="burbujas" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="ventana">
+  <header class="titulo" data-tauri-drag-region>
+    <div class="marca" data-tauri-drag-region><span class="logo"></span>Explorador</div>
+    <div class="controles">
+      <button id="btn-min" title="Minimizar">&#8211;</button>
+      <button id="btn-max" title="Maximizar">&#9633;</button>
+      <button id="btn-cerrar" class="cerrar" title="Cerrar">&#10005;</button>
+    </div>
+  </header>
+
+  <div class="barra">
+    <button id="btn-atras" class="icono" title="Atrás (Alt+←)">‹</button>
+    <button id="btn-adelante" class="icono" title="Adelante (Alt+→)">›</button>
+    <button id="btn-arriba" class="icono" title="Subir (Alt+↑)">↑</button>
+    <div id="ruta" class="ruta glass-in" title="Clic para editar la ruta"></div>
+    <input id="ruta-input" class="ruta glass-in oculto" spellcheck="false">
+    <input id="buscar" class="buscar glass-in" placeholder="Buscar en esta carpeta…" spellcheck="false">
+    <button id="btn-vista" class="icono" title="Cambiar vista (Ctrl+L)">▦</button>
+    <button id="btn-ajustes" class="icono" title="Ajustes">⚙</button>
+  </div>
+
+  <div class="cuerpo">
+    <aside class="lateral glass">
+      <h6>Acceso rápido</h6>
+      <nav id="accesos"></nav>
+      <h6>Unidades</h6>
+      <nav id="unidades"></nav>
+    </aside>
+
+    <main class="principal glass" id="principal" tabindex="0">
+      <div class="acciones">
+        <button id="a-nueva">＋ Carpeta</button>
+        <button id="a-copiar">Copiar</button>
+        <button id="a-cortar">Cortar</button>
+        <button id="a-pegar">Pegar</button>
+        <button id="a-renombrar">Renombrar</button>
+        <button id="a-eliminar" class="peligro">Eliminar</button>
+        <label class="ocultos"><input type="checkbox" id="ver-ocultos"> Ocultos</label>
+      </div>
+      <div id="cabecera" class="cabecera-lista"><span data-k="nombre">Nombre</span><span data-k="modificado">Modificado</span><span data-k="tamano">Tamaño</span></div>
+      <div id="archivos" class="archivos lista"></div>
+    </main>
+
+    <aside id="ajustes" class="ajustes glass cerrado">
+      <h3>Personalización</h3>
+      <label>Tema
+        <div class="seg" id="s-tema">
+          <button data-v="oscuro">Oscuro</button><button data-v="claro">Claro</button><button data-v="auto">Auto</button>
+        </div>
+      </label>
+      <label>Color de acento
+        <div class="colores" id="s-acento"></div>
+        <input type="color" id="s-acento-custom" title="Color personalizado">
+      </label>
+      <label>Fondo
+        <div class="seg" id="s-fondo">
+          <button data-v="aurora">Aurora</button><button data-v="atardecer">Atardecer</button><button data-v="oceano">Océano</button><button data-v="bosque">Bosque</button>
+        </div>
+      </label>
+      <label>Material de ventana (Windows)
+        <div class="seg" id="s-efecto">
+          <button data-v="mica">Mica</button><button data-v="acrylic">Acrylic</button><button data-v="tabbed">Tabbed</button><button data-v="none">Ninguno</button>
+        </div>
+      </label>
+      <label>Desenfoque <output id="o-blur"></output><input type="range" id="s-blur" min="0" max="50"></label>
+      <label>Opacidad del cristal <output id="o-opac"></output><input type="range" id="s-opac" min="5" max="90"></label>
+      <label>Redondeo de esquinas <output id="o-radio"></output><input type="range" id="s-radio" min="0" max="28"></label>
+      <label>Densidad
+        <div class="seg" id="s-densidad"><button data-v="compacta">Compacta</button><button data-v="normal">Normal</button><button data-v="amplia">Amplia</button></div>
+      </label>
+      <label class="fila"><input type="checkbox" id="s-anim"> Animaciones</label>
+      <label class="fila"><input type="checkbox" id="s-burbujas"> Burbujas de fondo</label>
+      <button id="s-reset" class="peligro">Restablecer</button>
+    </aside>
+  </div>
+  <footer class="estado"><span id="estado-n"></span><span id="estado-sel"></span></footer>
+</div>
+<div id="menu" class="menu glass oculto"></div>
+<div id="aviso" class="aviso oculto"></div>
+<script src="app.js"></script>
+</body>
+</html>
