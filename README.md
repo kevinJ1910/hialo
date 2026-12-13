@@ -43,16 +43,29 @@ Requisitos en Windows: [Rust](https://rustup.rs), [Node.js 20+](https://nodejs.o
 npm install
 npm run tauri dev      # desarrollo con recarga en caliente
 npm run tauri build    # instalador en target\release\bundle
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-La interfaz también se puede abrir en un navegador con `npm run dev`: usa un sistema de archivos simulado (`src/mock.ts`).
+La interfaz también se puede abrir en un navegador con `npm run dev`: usa un sistema de archivos simulado (`crates/app/ui/src/mock.ts`).
 
-## Estructura
+La configuración se guarda en `%APPDATA%\kevinJ1910\Hialo\config\config.toml` y el registro de diagnóstico en `%LOCALAPPDATA%\kevinJ1910\Hialo\data\registros\hialo.log` (nivel con `HIALO_LOG=debug`).
 
-- `src-tauri/src/`: núcleo en Rust (`listado`, `tamanos`, `busqueda`, `miniaturas`, `fs_ops`).
-- `src/`: interfaz en TypeScript (`panel`, `disposicion`, `arrastre`, `lista`, `filtros`, `lateral`, `previa`, `ajustes`).
-- `recursos/icono.svg`: icono original de Hialo.
+## Arquitectura
+
+Workspace de Cargo con seis crates. Solo `app` conoce Tauri; el resto se prueba por separado.
+
+| Crate | Contenido |
+| --- | --- |
+| `crates/core` | modelo, listado con caché, filtros, orden natural, tamaños de carpetas, operaciones, configuración TOML |
+| `crates/indexer` | búsqueda recursiva (fase 2: índice persistente, búsqueda difusa y en contenido) |
+| `crates/platform` | sistema operativo detrás del trait `Sistema`: unidades, carpetas conocidas, papelera, abrir |
+| `crates/ai` | integración con Claude (fase 7), apagada por defecto |
+| `crates/plugins` | plugins WASM con permisos (fase 8) |
+| `crates/app` | Tauri: comandos, ventanas, miniaturas, registro; la interfaz TypeScript está en `crates/app/ui` |
+
+Las decisiones de arquitectura y la justificación de cada dependencia están en [`docs/DECISIONES.md`](docs/DECISIONES.md).
 
 ## Versiones
 

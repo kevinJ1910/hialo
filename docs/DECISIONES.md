@@ -1,0 +1,76 @@
+# Decisiones de arquitectura
+
+Registro de las decisiones importantes de Hialo y su motivo. Cada entrada nueva va al final.
+El plan completo (fases, metas y cronograma) está en el documento «Plan maestro de Hialo».
+
+## D-001 · Interfaz en Tauri 2 + TypeScript (13-dic-2026)
+
+**Decisión:** la interfaz sigue en Tauri 2 con TypeScript, en lugar de una UI nativa en Rust (GPUI, iced, Slint, egui).
+
+**Motivo:** Kevin conoce bien TypeScript y la v0.2 ya tiene una UI funcional (pestañas, vista dividida, arrastre, filtros). Todo el trabajo pesado está en Rust; la UI solo pinta una lista virtualizada.
+
+**Consecuencia:** el arranque en frío (< 300 ms) es el mayor riesgo, por WebView2. Se mide desde la fase 1 y se mitiga pintando primero desde caché.
+
+## D-002 · SolidJS para la interfaz desde la fase 1 (13-dic-2026)
+
+**Decisión:** la UI migra por partes de TypeScript sin framework a SolidJS.
+
+**Motivo:** reactividad fina sin DOM virtual (unos 7 KB), ideal para listas grandes, y hace mantenible lo que viene (paleta de comandos, vista previa, panel de IA, ajustes). Sigue siendo TypeScript.
+
+## D-003 · Workspace con seis crates (13-dic-2026)
+
+**Decisión:** `core`, `indexer`, `platform`, `ai`, `plugins` y `app`. Solo `app` depende de Tauri.
+
+**Motivo:** el núcleo se prueba y se mide sin abrir ventanas, y lo específico de Windows queda aislado detrás del trait `Sistema` para poder compilar y probar en Linux (CI) y portar a otros sistemas.
+
+**Regla:** `core` e `indexer` no dependen de nada de interfaz. `ai` y `plugins` no tocan el disco directamente: proponen y el usuario aprueba.
+
+## D-004 · Índice sin permisos de administrador por defecto (13-dic-2026)
+
+**Decisión:** el índice de la fase 2 usará `jwalk` para el primer escaneo y `notify` para los cambios. Leer el diario USN / la MFT de NTFS será una opción activable.
+
+**Motivo:** USN/MFT es lo más rápido pero exige ejecutar como administrador. La mayoría de usuarios no debería necesitarlo.
+
+## D-005 · Errores con `thiserror` (13-dic-2026)
+
+**Motivo:** las crates de librería exponen errores con tipo (`hialo_core::Error`) para poder distinguirlos en pruebas y en la UI. Los mensajes ya están en español y la app los pasa a texto en la frontera con la interfaz. `anyhow` solo se añadirá si la app llega a necesitar encadenar contexto.
+
+**Regla:** sin `unwrap()` ni `expect()` en código de producción. Se hace cumplir con `clippy::unwrap_used` y `clippy::expect_used` en `deny` (en pruebas están permitidos, ver `clippy.toml`).
+
+## D-006 · `parking_lot` para cerrojos (13-dic-2026)
+
+**Motivo:** `std::sync::Mutex` devuelve `Result` por el «envenenamiento» tras un pánico, lo que obligaba a usar `unwrap()`. Con `panic = "abort"` en release ese caso no ocurre, y `parking_lot` además es más rápido y ligero. Es una de las crates más usadas del ecosistema.
+
+## D-007 · Registro con `tracing` (13-dic-2026)
+
+**Motivo:** estándar de facto, con niveles, campos estructurados y medición de tiempos (útil para las metas de rendimiento). Se escribe en `registros/hialo.log` dentro de la carpeta de datos local; el nivel se elige en la configuración o con `HIALO_LOG`. Nunca se registran contenidos de archivos ni claves.
+
+## D-008 · Configuración en TOML (13-dic-2026)
+
+**Motivo:** legible y editable a mano. Se usa `directories` para la ruta estándar de cada sistema (`%APPDATA%` en Windows). Se guarda de forma atómica (temporal + renombrar) y un archivo dañado se conserva como `config.toml.danado` en lugar de sobrescribirse.
+
+## D-009 · Validación de nombres (13-dic-2026)
+
+**Decisión:** todo nombre nuevo (renombrar, crear carpeta) pasa por `operaciones::validar_nombre`: rechaza `.`, `..`, separadores, caracteres que Windows no admite, nombres reservados (`CON`, `NUL`, `COM1`…), espacios o puntos finales y más de 255 bytes.
+
+**Motivo:** evita *path traversal* y errores raros de Windows; también se aplicará a reglas y plugins.
+
+## Dependencias y su justificación
+
+| Crate | Para qué | Dónde |
+| --- | --- | --- |
+| serde, serde_json | serializar datos hacia la UI y la configuración | todas |
+| thiserror | errores con tipo (D-005) | core, platform |
+| tracing, tracing-subscriber | registro de diagnóstico | todas / app |
+| parking_lot | cerrojos sin envenenamiento (D-006) | core, indexer |
+| rayon | paralelismo de CPU: leer carpetas, ordenar, sumar tamaños | core, app |
+| jwalk | recorrido de carpetas en paralelo para la búsqueda | indexer |
+| toml, directories | configuración y rutas estándar (D-008) | core |
+| trash | papelera del sistema: nunca se borra de forma definitiva | platform |
+| sysinfo (solo discos) | unidades y espacio libre | platform |
+| dirs | carpetas conocidas del usuario | platform |
+| open | abrir con la aplicación predeterminada sin construir comandos de shell | platform |
+| image (sin funciones por defecto) | miniaturas | app |
+| percent-encoding | rutas en las URL del protocolo `miniatura://` | app |
+| tauri, tauri-build | ventana, IPC y empaquetado | app |
+| tempfile | carpetas temporales en pruebas | dev |
