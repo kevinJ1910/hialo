@@ -20,6 +20,12 @@ pub enum Error {
     DentroDeSiMisma(&'static str),
     #[error("Archivo binario")]
     Binario,
+    #[error("Operación cancelada")]
+    Cancelado,
+    #[error("No se pudo usar la papelera: {0}")]
+    Papelera(String),
+    #[error("No hay nada que {0}")]
+    HistorialVacio(&'static str),
     #[error("Configuración no válida: {0}")]
     Config(String),
 }

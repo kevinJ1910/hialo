@@ -3,8 +3,11 @@
 //! Esta crate no sabe nada de Tauri ni de la interfaz: recibe rutas y consultas y devuelve datos.
 //! Así se puede probar sola, medir con criterion y reutilizar (por ejemplo en una CLI).
 
+pub mod cola;
 pub mod config;
+pub mod control;
 pub mod error;
+pub mod historial;
 pub mod listado;
 pub mod modelo;
 pub mod operaciones;

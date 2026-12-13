@@ -106,3 +106,64 @@ mod tests {
         }
     }
 }
+
+/// Papelera del sistema para el historial de deshacer.
+impl hialo_core::historial::Papelera for Nativo {
+    fn enviar(&self, rutas: &[PathBuf]) -> hialo_core::Resultado<()> {
+        trash::delete_all(rutas).map_err(|e| hialo_core::Error::Papelera(e.to_string()))
+    }
+
+    fn restaurar(&self, rutas: &[PathBuf]) -> hialo_core::Resultado<()> {
+        papelera::restaurar(rutas)
+    }
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "macos"))))]
+mod papelera {
+    use hialo_core::{Error, Resultado};
+    use std::path::PathBuf;
+
+    /// Restaura, para cada ruta, el elemento borrado más recientemente desde esa ubicación.
+    pub fn restaurar(rutas: &[PathBuf]) -> Resultado<()> {
+        let error = |e: trash::Error| Error::Papelera(e.to_string());
+        let items = trash::os_limited::list().map_err(error)?;
+        let mut elegidos = Vec::with_capacity(rutas.len());
+        for r in rutas {
+            let item = items
+                .iter()
+                .filter(|i| &i.original_path() == r)
+                .max_by_key(|i| i.time_deleted)
+                .ok_or_else(|| Error::Papelera(format!("«{}» ya no está en la papelera", r.display())))?;
+            elegidos.push(item.clone());
+        }
+        trash::os_limited::restore_all(elegidos).map_err(error)
+    }
+}
+
+#[cfg(not(any(windows, all(unix, not(target_os = "macos")))))]
+mod papelera {
+    use hialo_core::{Error, Resultado};
+    use std::path::PathBuf;
+
+    pub fn restaurar(_: &[PathBuf]) -> Resultado<()> {
+        Err(Error::Papelera("restaurar desde la papelera no está disponible en este sistema".into()))
+    }
+}
+
+#[cfg(all(test, any(windows, all(unix, not(target_os = "macos")))))]
+mod pruebas_papelera {
+    use super::*;
+    use hialo_core::historial::Papelera;
+
+    /// Envía un archivo a la papelera real y lo restaura (en Linux usa la papelera freedesktop).
+    #[test]
+    fn enviar_y_restaurar() {
+        let d = tempfile::tempdir_in(dirs::home_dir().unwrap_or_else(std::env::temp_dir)).unwrap();
+        let f = d.path().join(format!("hialo-papelera-{}.txt", std::process::id()));
+        std::fs::write(&f, "hola").unwrap();
+        Nativo.enviar(std::slice::from_ref(&f)).unwrap();
+        assert!(!f.exists());
+        Nativo.restaurar(std::slice::from_ref(&f)).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "hola");
+    }
+}
