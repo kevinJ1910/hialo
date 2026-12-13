@@ -16,10 +16,20 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
-      - run: npm run typecheck
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Tipos de la interfaz
+        run: npm run typecheck
+      - name: Interfaz compilada (la necesita tauri::generate_context)
+        run: npx vite build
+      - name: Clippy sin advertencias
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Pruebas
+        run: cargo test --workspace
       - run: npm run tauri build
       - uses: actions/upload-artifact@v4
         with:
