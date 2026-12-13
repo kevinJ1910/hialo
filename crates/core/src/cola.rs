@@ -302,11 +302,11 @@ mod tests {
         let cola = Cola::new(Arc::new(PapeleraFalsa::new(&d.path().join("p"))), Arc::new(move |e, _| a2.lock().push(e.fase.clone())));
         let id = cola.encolar(Trabajo::Copiar { origenes: vec![d.path().join("a.txt")], destino: d.path().join("dest") });
         assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
-        assert!(d.path().join("dest/a.txt").exists());
+        assert!(d.path().join("dest").join("a.txt").exists());
         assert_eq!(avisos.lock().last(), Some(&Fase::Terminada));
         assert_eq!(cola.resumen().deshacer.as_deref(), Some("copiar 1 elemento"));
         cola.deshacer().unwrap();
-        assert!(!d.path().join("dest/a.txt").exists());
+        assert!(!d.path().join("dest").join("a.txt").exists());
         cola.limpiar();
         assert!(cola.tareas().is_empty());
     }
@@ -344,7 +344,7 @@ mod tests {
 
         let id = cola.encolar(Trabajo::Mover { origenes: vec![f.clone()], destino: d.path().join("dest") });
         assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
-        let movido = d.path().join("dest/a.txt");
+        let movido = d.path().join("dest").join("a.txt");
         assert_eq!(org.rutas_de(e).unwrap(), [ruta(&movido)]);
 
         // Renombrado masivo registrado en la cola.
@@ -355,7 +355,7 @@ mod tests {
         .unwrap();
         let pasos = crate::renombrado::aplicar(&propuestas).unwrap();
         cola.registrar(Accion::RenombrarVarios { pares: pasos });
-        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&d.path().join("dest/nuevo.txt"))]);
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&d.path().join("dest").join("nuevo.txt"))]);
         assert_eq!(cola.resumen().deshacer.as_deref(), Some("renombrar 1 elemento"));
 
         cola.deshacer().unwrap();

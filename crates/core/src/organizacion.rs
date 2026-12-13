@@ -371,7 +371,7 @@ mod tests {
     fn sigue_a_los_archivos_movidos() {
         let d = tempfile::tempdir().unwrap();
         fs::create_dir_all(d.path().join("docs/sub")).unwrap();
-        let f = d.path().join("docs/sub/x.txt");
+        let f = d.path().join("docs").join("sub").join("x.txt");
         fs::write(&f, "x").unwrap();
         let o = Organizacion::en_memoria().unwrap();
         let e = o.crear_marca("Importante", "#fa0", Clase::Etiqueta).unwrap();
@@ -381,7 +381,7 @@ mod tests {
         let nueva = d.path().join("archivo");
         fs::rename(d.path().join("docs"), &nueva).unwrap();
         o.mover(&[(d.path().join("docs"), nueva.clone())]).unwrap();
-        let ruta = nueva.join("sub/x.txt");
+        let ruta = nueva.join("sub").join("x.txt");
         assert_eq!(o.rutas_de(e).unwrap(), [texto(&ruta)]);
         assert_eq!(o.marcas_en(&nueva.join("sub")).unwrap().len(), 1);
 
