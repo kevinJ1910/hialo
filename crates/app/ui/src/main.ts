@@ -4,9 +4,11 @@ import { api, escuchar, nativo } from './api';
 import { crearCapasArrastre, iniciarArrastreExterno, pestanaAVentana } from './arrastre';
 import { iniciarAjustes } from './ajustes';
 import { dividir, guardar, iniciar, paneles, pintar, quitar, restaurar } from './disposicion';
-import { activar, bus, estado } from './estado';
+import { activar, bus, estado, fijar } from './estado';
 import { cerrarFiltros } from './filtros';
 import { iniciarTareas } from './componentes/Tareas';
+import { abrirPaleta, iniciarPaleta, type Accion } from './componentes/Paleta';
+import { guardarAjustes } from './estado';
 import { deshacer, refrescarHistorial, rehacer } from './historial';
 import { iniciarLateral, marcarActivo } from './lateral';
 import { Panel } from './panel';
@@ -86,6 +88,8 @@ function atajos(): void {
     }
     // Atajos que funcionan aunque el foco esté en un campo de texto.
     const global: Record<string, () => void> = {
+      k: () => abrirPaleta(),
+      p: () => void (e.shiftKey && abrirPaleta()),
       t: () => void p.nuevaPestana(),
       w: () => p.cerrarPestana(),
       l: () => p.editarRuta(),
@@ -149,6 +153,40 @@ function atajos(): void {
   window.addEventListener('contextmenu', (e) => !(e.target as HTMLElement).closest('input,textarea,pre') && e.preventDefault());
 }
 
+/** Acciones disponibles en la paleta de comandos (Ctrl+K). */
+function acciones(): Accion[] {
+  const p = estado.activo;
+  if (!p) return [];
+  const a = estado.ajustes;
+  const ajustar = (k: 'ocultos' | 'miniaturas' | 'tamanosCarpetas' | 'anim') => () => {
+    a[k] = !a[k];
+    guardarAjustes();
+  };
+  return [
+    { nombre: 'Nueva pestaña', icono: '＋', atajo: 'Ctrl+T', ejecutar: () => void p.nuevaPestana() },
+    { nombre: 'Nueva carpeta', icono: '📁', atajo: 'Ctrl+Shift+N', ejecutar: () => void p.nuevaCarpeta() },
+    { nombre: 'Nueva ventana', icono: '⧠', atajo: 'Ctrl+N', ejecutar: () => void api.nuevaVentana(p.ruta) },
+    { nombre: 'Dividir a la derecha', icono: '◫', atajo: 'Ctrl+\\', ejecutar: () => dividirActivo('derecha') },
+    { nombre: 'Dividir hacia abajo', icono: '⬓', atajo: 'Ctrl+Shift+\\', ejecutar: () => dividirActivo('abajo') },
+    { nombre: 'Deshacer', icono: '↶', atajo: 'Ctrl+Z', ejecutar: () => void deshacer() },
+    { nombre: 'Rehacer', icono: '↷', atajo: 'Ctrl+Y', ejecutar: () => void rehacer() },
+    { nombre: 'Buscar en subcarpetas', icono: '⌕', atajo: 'Ctrl+F', ejecutar: () => p.enfocarBusqueda() },
+    { nombre: 'Escribir una ruta', icono: '⌨', atajo: 'Ctrl+L', ejecutar: () => p.editarRuta() },
+    { nombre: p.tab.vista === 'lista' ? 'Ver como cuadrícula' : 'Ver como lista', icono: '▦', ejecutar: () => p.cambiarVista() },
+    { nombre: 'Agrupar por tipo', icono: '▤', ejecutar: () => p.agruparPor('tipo') },
+    { nombre: 'Agrupar por fecha', icono: '▤', ejecutar: () => p.agruparPor('fecha') },
+    { nombre: 'Agrupar por tamaño', icono: '▤', ejecutar: () => p.agruparPor('tamano') },
+    { nombre: 'Quitar grupos', icono: '▤', ejecutar: () => p.agruparPor('nada') },
+    { nombre: a.ocultos ? 'Ocultar archivos ocultos' : 'Mostrar archivos ocultos', icono: '👁', ejecutar: ajustar('ocultos') },
+    { nombre: a.miniaturas ? 'Desactivar miniaturas' : 'Activar miniaturas', icono: '🖼', ejecutar: ajustar('miniaturas') },
+    { nombre: a.tamanosCarpetas ? 'No calcular tamaños de carpetas' : 'Calcular tamaños de carpetas', icono: '⚖', ejecutar: ajustar('tamanosCarpetas') },
+    { nombre: 'Panel de vista previa', icono: '◧', atajo: 'Alt+P', ejecutar: () => $('#b-previa').click() },
+    { nombre: 'Personalizar apariencia', icono: '⚙', ejecutar: () => $('#b-ajustes').click() },
+    { nombre: 'Actualizar', icono: '⟳', atajo: 'F5', ejecutar: () => void p.recargar() },
+    { nombre: 'Fijar esta carpeta en el lateral', icono: '📌', ejecutar: () => fijar([p.ruta]) },
+  ];
+}
+
 async function arrancar(): Promise<void> {
   crearCapasArrastre();
   iniciarAjustes();
@@ -156,6 +194,7 @@ async function arrancar(): Promise<void> {
   enlazarBus();
   atajos();
   iniciarTareas($('#tareas'));
+  iniciarPaleta($('#paleta'), acciones);
   void refrescarHistorial();
   void controlesVentana();
   void iniciarArrastreExterno();

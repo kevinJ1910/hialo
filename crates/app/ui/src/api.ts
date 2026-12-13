@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { Acceso, Consulta, Deshecho, Entrada, EstadoTarea, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
+import type { Acceso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { simulacion } from './mock';
@@ -33,6 +33,9 @@ export const api = {
   renombrar: (ruta: string, nuevo: string) => llamar<string>('renombrar', { ruta, nuevo }),
   crearCarpeta: (dir: string, nombre: string) => llamar<string>('crear_carpeta', { dir, nombre }),
   eliminar: (rutas: string[]) => llamar<number>('eliminar', { rutas }),
+  /** Búsqueda difusa en el índice de nombres de todo el equipo (paleta Ctrl+K). */
+  buscarIndice: (texto: string, limite = 30) => llamar<Hallazgo[]>('buscar_indice', { texto, limite }),
+  estadoIndice: () => llamar<EstadoIndice | null>('estado_indice'),
   deshacer: () => llamar<Deshecho>('deshacer'),
   rehacer: () => llamar<Deshecho>('rehacer'),
   historial: () => llamar<Historial>('historial'),

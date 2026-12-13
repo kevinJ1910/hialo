@@ -258,6 +258,11 @@ fn vigilar(vigilante: State<'_, Option<Vigilante>>, canal: String, ruta: Option<
 }
 
 #[tauri::command]
+fn buscar_indice(indice: State<'_, Option<Arc<Servicio>>>, texto: String, limite: usize) -> Vec<hialo_indexer::indice::Hallazgo> {
+    indice.inner().as_ref().map(|s| s.buscar(&texto, limite.min(200), None)).unwrap_or_default()
+}
+
+#[tauri::command]
 fn estado_indice(indice: State<'_, Option<Arc<Servicio>>>) -> Option<EstadoIndice> {
     indice.inner().as_ref().map(|s| s.estado())
 }
@@ -454,7 +459,8 @@ pub fn run() {
             cancelar_tarea,
             limpiar_tareas,
             vigilar,
-            estado_indice
+            estado_indice,
+            buscar_indice
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultado {

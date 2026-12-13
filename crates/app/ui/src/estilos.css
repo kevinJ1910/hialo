@@ -297,6 +297,22 @@ input[type='color'] { width: 100%; height: 28px; border: 1px solid var(--borde);
 .b-contenido { border: 0; background: none; color: var(--texto2); font: 600 11px/1 inherit; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
 .b-contenido.on { background: var(--acento); color: #fff; }
 
+/* ---------- Paleta de comandos ---------- */
+.paleta-fondo { position: fixed; inset: 0; z-index: 85; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgb(0 0 0 / 28%); animation: aparece 0.15s; }
+.paleta { width: min(640px, 92vw); display: flex; flex-direction: column; border-radius: calc(var(--radio) + 8px); background: var(--sup); border: 1px solid var(--borde); box-shadow: var(--sombra); overflow: hidden; animation: emerge 0.2s var(--rebote); }
+.paleta input { height: 52px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--borde); background: none; color: var(--texto); font: inherit; font-size: 16px; outline: none; user-select: text; }
+.p-lista { max-height: 52vh; overflow-y: auto; padding: 6px; }
+.p-lista h6 { margin: 8px 12px 4px; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto2); }
+.p-item { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: var(--radio); cursor: pointer; }
+.p-item.on { background: var(--acento-suave); }
+.p-item .ic { width: 20px; text-align: center; }
+.p-t { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-t mark { background: none; color: var(--acento); font-weight: 700; }
+.p-item small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto2); font-size: 12px; }
+.p-item kbd { margin-left: auto; color: var(--texto2); font: 11px inherit; }
+.p-vacio { padding: 18px; text-align: center; color: var(--texto2); }
+.p-pie { padding: 8px 16px; border-top: 1px solid var(--borde); color: var(--texto2); font-size: 11.5px; }
+
 /* ---------- Grupos ---------- */
 .grupo { position: absolute; left: 0; right: 0; display: flex; align-items: flex-end; padding: 0 14px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--acento); border-bottom: 1px solid var(--borde); pointer-events: none; }
 

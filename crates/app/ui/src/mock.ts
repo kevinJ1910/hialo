@@ -233,6 +233,18 @@ class Simulacion {
         return { descripcion: op.desc, carpetas: op.carpetas };
       }
       case 'historial': return { deshacer: this.hecho.at(-1)?.desc ?? null, rehacer: this.deshecho.at(-1)?.desc ?? null };
+      case 'buscar_indice': {
+        const q = String(a.texto).toLowerCase(), res: unknown[] = [];
+        const rec = (ruta: string, n: Nodo) =>
+          n.hijos?.forEach((h, k) => {
+            const r = unir(ruta, k), pos = k.toLowerCase().indexOf(q);
+            if (pos >= 0 && res.length < a.limite) res.push({ ruta: r, nombre: k, carpeta: ruta, es_dir: h.dir, tamano: h.tamano, modificado: h.mod, puntos: 100, posiciones: [...q].map((_, i) => pos + i) });
+            rec(r, h);
+          });
+        rec('C:', raiz);
+        return res;
+      }
+      case 'estado_indice': return { elementos: 2100, escaneando: false, contenido: 12, indexando_contenido: false, raices: ['C:\\Usuarios\\kevin'] };
       case 'pausar_tarea': case 'reanudar_tarea': case 'cancelar_tarea': return;
       case 'renombrar': {
         const p = partes(a.ruta), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S))!;

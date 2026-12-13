@@ -42,6 +42,14 @@ function pintar(): void {
   pintarRecientes();
 }
 
+/** Lugares conocidos para la paleta de comandos. */
+export const lugares = (): { nombre: string; ruta: string; icono: string }[] => [
+  ...estado.fijados.map((r) => ({ nombre: nombreDe(r) || r, ruta: r, icono: '📌' })),
+  ...accesos.map((a) => ({ nombre: a.nombre, ruta: a.ruta, icono: ICONOS[a.icono] ?? '📁' })),
+  ...estado.recientes.map((r) => ({ nombre: nombreDe(r) || r, ruta: r, icono: '🕘' })),
+  ...unidades.map((u) => ({ nombre: u.nombre, ruta: u.punto_montaje, icono: '💽' })),
+];
+
 export function marcarActivo(): void {
   const r = estado.activo?.ruta ?? '';
   $$('.lateral .item-lateral').forEach((n) => n.classList.toggle('activo', mismaRuta(n.dataset.r!, r)));

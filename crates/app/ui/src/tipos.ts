@@ -133,3 +133,23 @@ export interface Deshecho {
   descripcion: string;
   carpetas: string[];
 }
+
+/** Resultado del índice de nombres (paleta de comandos). */
+export interface Hallazgo {
+  ruta: string;
+  nombre: string;
+  carpeta: string;
+  es_dir: boolean;
+  tamano: number;
+  modificado: number;
+  puntos: number;
+  posiciones: number[];
+}
+
+export interface EstadoIndice {
+  elementos: number;
+  escaneando: boolean;
+  contenido: number;
+  indexando_contenido: boolean;
+  raices: string[];
+}

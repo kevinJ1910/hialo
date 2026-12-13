@@ -457,6 +457,15 @@ export class Panel {
     return this.seleccion().map((r) => this.porRuta(r)).filter((e): e is Entrada => !!e);
   }
 
+  /** Selecciona un elemento por ruta y lo hace visible (p. ej. al venir de la paleta). */
+  seleccionarRuta(ruta: string): void {
+    const i = this.indice.get(ruta);
+    if (i === undefined) return;
+    this.seleccionar([ruta], ruta);
+    this.lista.asegurarVisible(i);
+    this.enfocarLista();
+  }
+
   seleccionar(rutas: string[], ancla?: string): void {
     this.tab.sel = new Set(rutas);
     if (ancla !== undefined) this.tab.ancla = ancla;
