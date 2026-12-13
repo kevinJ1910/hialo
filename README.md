@@ -34,6 +34,9 @@
 - **Historial de versiones** por carpeta: cada cambio se guarda solo (sin duplicar contenido), con diff frente al archivo actual, restaurar y recuperar archivos borrados.
 - **Bóveda cifrada**: carpetas `.boveda` cifradas con XChaCha20-Poly1305 y Argon2id; se bloquean solas tras 10 minutos. Si olvidas la contraseña no hay forma de recuperarla.
 - **Sincronizar con otra unidad**: compara antes de copiar, eliges qué aplicar y lo reemplazado queda en una carpeta de respaldo del destino durante 30 días.
+- **Atajos configurables** (Ajustes › Teclado): cambia cualquier atajo, con aviso de conflictos, y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
+- **Temas**: ocho temas listos (incluido alto contraste) y exportar o importar tu tema como JSON.
+- **Plugins** en WebAssembly aislado: añaden acciones al menú contextual sin acceso a archivos, red ni sistema; ver [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento

@@ -94,6 +94,8 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | zeroize | borrar de la memoria claves y contraseñas en cuanto dejan de usarse (D-031) | core, app |
 | getrandom | aleatoriedad del sistema operativo para sales, claves y nonces (D-031) | core |
 | serde_json (en core) | cabecera e índice de la bóveda y perfiles de sincronización (D-031, D-032) | core |
+| wasmtime (sin funciones por defecto: `cranelift`, `runtime`, `std`) | ejecutar plugins WebAssembly aislados, con límites de memoria e instrucciones (D-035) | plugins |
+| wat (solo pruebas) | escribir módulos de prueba en texto para las pruebas del motor de plugins (D-035) | plugins (dev) |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -261,3 +263,39 @@ usuario elige qué aplicar; al ejecutar se vuelve a planificar y solo se hace lo
 no tienen papelera, así que lo que se reemplaza o se quita del destino se mueve a `destino/.hialo-sync/respaldo/<fecha>/` y
 se borra a los 30 días. Cada copia va a un temporal y se renombra, para no dejar archivos a medias si se desconecta el disco.
 No hay sincronización en dos sentidos: resolver conflictos sin perder datos queda fuera del alcance de esta fase.
+
+## D-033 · Atajos configurables por identificador y modo Vim (fase 8)
+
+Cada acción con atajo es un comando con un id estable, un grupo y sus teclas por defecto; el
+manejador de teclado solo traduce la pulsación a «Ctrl+Alt+Shift+Tecla» y busca el comando. Las
+letras se toman de `key` (respeta la distribución del teclado) y los símbolos de `code` (para que
+Ctrl+\ o Ctrl+` funcionen en teclados en español). Lo personalizado se guarda aparte y solo como
+diferencias, así una versión nueva puede añadir atajos sin pisar los del usuario. Al asignar una
+tecla ya usada se le quita a la otra acción y se avisa. Esc, Intro, Tab y las flechas no se pueden
+asignar. El modo Vim (desactivado por defecto) usa secuencias al estilo de Vim y ranger: `j/k`,
+`h/l`, `gg/G`, `gt/gT`, `yy/dd/p`, `x` (a la papelera, con deshacer), `/` y `:`; muestra la
+secuencia pendiente en una insignia y no interfiere con los campos de texto ni con la terminal.
+
+## D-034 · Temas como datos validados (fase 8)
+
+Un tema es JSON con base clara u oscura, acento, superficie, redondeo y, si se quiere, colores para
+las siete variables de superficie y texto. Al importar solo se aceptan claves conocidas y colores
+`#rgb`/`#rrggbb`, y se aplican con `style.setProperty` sobre variables CSS: un archivo de tema no
+puede inyectar CSS ni HTML. El texto sobre el color de acento pasa a oscuro cuando el acento es claro
+(luminancia relativa de WCAG), para que temas como «Alto contraste» sigan siendo legibles.
+
+## D-035 · Plugins en WebAssembly sin funciones del sistema (fase 8)
+
+Se eligió `wasmtime` (como decía el plan) frente a un lenguaje de scripts porque aísla por diseño:
+un módulo WebAssembly solo puede tocar su propia memoria y lo que el anfitrión le dé. Hialo no le da
+**nada**: ni WASI, ni funciones propias; un módulo con importaciones se rechaza al instalarlo. La
+comunicación es JSON en memoria (`hialo_reservar` y `hialo_ejecutar`), así que el plugin no puede
+leer otros archivos, salir a la red ni ejecutar programas. Lo que necesita llega en la entrada: los
+metadatos de lo seleccionado y, solo con el permiso `leer_contenido` aprobado al instalarlo, su texto.
+Lo que devuelve son propuestas: un mensaje, un texto plano o nombres nuevos (permiso `renombrar`),
+que Rust valida (solo elementos que el plugin recibió, nombres sin separadores ni `..`) y que el
+usuario revisa antes de aplicarlos en dos fases y con deshacer. Cada ejecución usa una instancia
+nueva con 256 MiB de memoria, 1 MiB de pila y combustible (instrucciones) limitados, así un plugin
+roto o malicioso no puede colgar la aplicación. Rendimiento: el módulo se compila una vez al
+cargarlo con Cranelift y cada ejecución tarda microsegundos más el trabajo del plugin. La guía para
+escribir plugins está en `docs/PLUGINS.md` y hay un ejemplo en `ejemplos/plugin-palabras`.
