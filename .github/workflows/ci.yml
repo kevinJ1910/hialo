@@ -1,8 +1,9 @@
-name: Compilar para Windows
+name: Compilación
 
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -10,10 +11,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test
-      - run: npx --yes @tauri-apps/cli@2 build
+      - run: npm ci
+      - run: npm run typecheck
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri build
       - uses: actions/upload-artifact@v4
         with:
           name: hialo-windows

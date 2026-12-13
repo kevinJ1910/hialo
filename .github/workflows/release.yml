@@ -1,0 +1,36 @@
+name: Publicar versión
+
+# Al subir una etiqueta vX.Y.Z se compila Hialo para Windows y se publica
+# una Release de GitHub con el instalador (.exe) y el paquete MSI.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Hialo ${{ github.ref_name }}
+          releaseBody: |
+            Instalador de Hialo para Windows 10 y 11.
+
+            - **Hialo_*_x64-setup.exe**: instalador recomendado (no requiere permisos de administrador).
+            - **Hialo_*_x64_es-ES.msi**: paquete MSI para instalaciones administradas.
+          releaseDraft: false
+          prerelease: false
