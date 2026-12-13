@@ -1,0 +1,167 @@
+// Punto de entrada: monta la ventana, la disposición de paneles y los atajos de teclado.
+import './estilos.css';
+import { api, escuchar, nativo } from './api';
+import { crearCapasArrastre, iniciarArrastreExterno, pestanaAVentana } from './arrastre';
+import { iniciarAjustes } from './ajustes';
+import { dividir, guardar, iniciar, paneles, pintar, quitar, restaurar } from './disposicion';
+import { activar, bus, estado } from './estado';
+import { cerrarFiltros } from './filtros';
+import { iniciarLateral, marcarActivo } from './lateral';
+import { Panel } from './panel';
+import { cerrarRapida, iniciarPrevia, moverRapida, pintarPrevia, rapidaAbierta, vistaRapida } from './previa';
+import { cerrarMenu } from './ui';
+import { $, debounce } from './util';
+
+async function controlesVentana(): Promise<void> {
+  if (!nativo) {
+    $('.controles').classList.add('oculto');
+    return;
+  }
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const w = getCurrentWindow();
+  $('#b-min').onclick = () => void w.minimize();
+  $('#b-max').onclick = () => void w.toggleMaximize();
+  $('#b-cerrar').onclick = () => void w.close();
+  $('.titulo').ondblclick = (e) => (e.target as HTMLElement).hasAttribute('data-tauri-drag-region') && void w.toggleMaximize();
+}
+
+function dividirActivo(lado: 'derecha' | 'abajo', ruta?: string): void {
+  const p = estado.activo;
+  if (!p) return;
+  const nuevo = new Panel([ruta ?? p.ruta]);
+  dividir(p, lado, nuevo);
+  void nuevo.activarPestana(0);
+}
+
+function enlazarBus(): void {
+  const guardarLuego = debounce(guardar, 400);
+  bus.on('disposicion', guardarLuego);
+  bus.on('cambios', (dirs) => dirs.length && paneles().forEach((p) => p.alCambiar(dirs)));
+  bus.on('portapapeles', () => paneles().forEach((p) => p.refrescarFilas()));
+  bus.on('activo', (p) => {
+    const varios = paneles().length > 1;
+    paneles().forEach((x) => x.el.classList.toggle('enfocado', varios && x === p));
+    marcarActivo();
+  });
+  bus.on('seleccion', (p) => p === estado.activo && marcarActivo());
+  bus.on('cerrarPanel', async (p) => {
+    if (paneles().length > 1) quitar(p);
+    else if (nativo && !estado.principal) (await import('@tauri-apps/api/window')).getCurrentWindow().close();
+  });
+  bus.on('dividir', ({ panel, ruta }) => {
+    activar(panel);
+    dividirActivo('derecha', ruta);
+  });
+  bus.on('aVentana', ({ panel, indice }) => void pestanaAVentana(panel, indice));
+  let previo = { ...estado.ajustes };
+  bus.on('ajustes', (a) => {
+    if (a.miniaturas !== previo.miniaturas) paneles().forEach((p) => p.repintar());
+    if (a.ocultos !== previo.ocultos || a.tamanosCarpetas !== previo.tamanosCarpetas) paneles().forEach((p) => void p.recargar(false));
+    if (a.previa && !previo.previa) void pintarPrevia();
+    previo = { ...a };
+  });
+  escuchar('tamano-carpeta', (d) => paneles().forEach((p) => p.tamanoCalculado(d.canal, d.ruta, d.tamano)));
+  escuchar('busqueda', (d) => paneles().forEach((p) => p.progresoBusqueda(d.canal, d.encontrados, d.fin)));
+}
+
+function atajos(): void {
+  window.addEventListener('keydown', (e) => {
+    const p = estado.activo;
+    const c = e.ctrlKey || e.metaKey, k = e.key;
+    if (rapidaAbierta()) {
+      e.preventDefault();
+      if (k === 'Escape' || k === ' ') cerrarRapida();
+      else if (k === 'ArrowLeft') moverRapida(-1);
+      else if (k === 'ArrowRight') moverRapida(1);
+      return;
+    }
+    if (!p) return;
+    if (k === 'Escape') {
+      cerrarMenu();
+      cerrarFiltros();
+    }
+    // Atajos que funcionan aunque el foco esté en un campo de texto.
+    const global: Record<string, () => void> = {
+      t: () => void p.nuevaPestana(),
+      w: () => p.cerrarPestana(),
+      l: () => p.editarRuta(),
+      f: () => p.enfocarBusqueda(),
+      '\\': () => dividirActivo(e.shiftKey ? 'abajo' : 'derecha'),
+      n: () => (e.shiftKey ? void p.nuevaCarpeta() : void api.nuevaVentana(p.ruta)),
+    };
+    if (c && global[k.toLowerCase()]) {
+      e.preventDefault();
+      return global[k.toLowerCase()]();
+    }
+    if (c && k === 'Tab') {
+      e.preventDefault();
+      return void p.activarPestana((p.activa + (e.shiftKey ? -1 : 1) + p.pestanas.length) % p.pestanas.length);
+    }
+    if (c && /^[1-9]$/.test(k)) {
+      e.preventDefault();
+      return void p.activarPestana(k === '9' ? p.pestanas.length - 1 : Number(k) - 1);
+    }
+    if (k === 'F5') {
+      e.preventDefault();
+      return void p.recargar();
+    }
+    if (e.altKey && k.toLowerCase() === 'p') {
+      e.preventDefault();
+      return $('#b-previa').click();
+    }
+    const t = e.target as HTMLElement;
+    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return;
+    if (e.altKey && k === 'ArrowLeft') return p.atras();
+    if (e.altKey && k === 'ArrowRight') return p.adelante();
+    if ((e.altKey && k === 'ArrowUp') || k === 'Backspace') return void p.arriba();
+    if (k === 'F2') return p.renombrar();
+    if (k === 'Delete') return p.eliminar();
+    if (c && k.toLowerCase() === 'c') return p.copiar(false);
+    if (c && k.toLowerCase() === 'x') return p.copiar(true);
+    if (c && k.toLowerCase() === 'v') return p.pegar();
+    if (c && k.toLowerCase() === 'a') {
+      e.preventDefault();
+      return p.seleccionar(p.entradas.map((x) => x.ruta));
+    }
+    if (k === 'Enter') {
+      const sel = p.seleccion();
+      return sel.forEach((r) => p.abrir(r, sel.length > 1 || e.ctrlKey));
+    }
+    if (k === ' ' && p.tab.sel.size === 1) {
+      e.preventDefault();
+      return vistaRapida(p, p.seleccion()[0]);
+    }
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(k)) {
+      if (p.tab.vista === 'lista' && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
+      e.preventDefault();
+      return p.moverCursor(k, e.shiftKey);
+    }
+    if (k.length === 1 && !c && !e.altKey && k !== ' ') p.saltarA(k);
+  });
+  window.addEventListener('pointerdown', (e) => !(e.target as HTMLElement).closest('#menu') && cerrarMenu());
+  // Evitar el menú contextual del navegador fuera de nuestras zonas.
+  window.addEventListener('contextmenu', (e) => !(e.target as HTMLElement).closest('input,textarea,pre') && e.preventDefault());
+}
+
+async function arrancar(): Promise<void> {
+  crearCapasArrastre();
+  iniciarAjustes();
+  iniciarPrevia();
+  enlazarBus();
+  atajos();
+  void controlesVentana();
+  void iniciarArrastreExterno();
+  $('#b-dividir').onclick = () => dividirActivo('derecha');
+
+  const accesos = await iniciarLateral();
+  const inicio = accesos[0]?.ruta ?? (nativo ? 'C:\\' : '/');
+  Panel.inicio = inicio;
+  const rutaUrl = new URLSearchParams(location.search).get('ruta');
+  if (rutaUrl || !restaurar()) iniciar([rutaUrl ?? inicio]);
+  pintar();
+  for (const p of paneles()) await p.activarPestana(p.activa, false);
+  activar(paneles()[0]);
+  paneles()[0].enfocarLista();
+}
+
+void arrancar();

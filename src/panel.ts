@@ -1,0 +1,743 @@
+// Un panel del explorador: pestañas propias, barra de navegación, filtros y lista de archivos.
+// Puede haber varios paneles en la ventana (vista dividida).
+import { api, urlMiniatura } from './api';
+import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
+import { activar, bus, estado, fijar } from './estado';
+import { abrirFiltros } from './filtros';
+import { ListaVirtual } from './lista';
+import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
+import { filtroVacio, type Entrada, type Filtro, type Orden, type Pestana } from './tipos';
+import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
+
+export function nuevaPestana(ruta: string): Pestana {
+  return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
+}
+
+export const filtroActivo = (f: Filtro): number =>
+  (f.tipos.length ? 1 : 0) + (f.tam_min != null || f.tam_max != null ? 1 : 0) + (f.desde != null || f.hasta != null ? 1 : 0) + (f.texto ? 1 : 0);
+
+const HTML = `
+  <div class="tira" data-tauri-drag-region><div class="pestanas"></div><button class="mas" title="Nueva pestaña (Ctrl+T)">＋</button></div>
+  <div class="barra">
+    <button class="icono b-atras" title="Atrás (Alt+←)">‹</button>
+    <button class="icono b-adelante" title="Adelante (Alt+→)">›</button>
+    <button class="icono b-arriba" title="Subir (Alt+↑)">↑</button>
+    <button class="icono b-recargar" title="Actualizar (F5)">⟳</button>
+    <div class="ruta" title="Clic en el espacio vacío para escribir una ruta"></div>
+    <input class="ruta-input oculto" spellcheck="false">
+    <label class="buscar"><span>⌕</span><input placeholder="Buscar en subcarpetas…" spellcheck="false"><button class="b-limpiar oculto" title="Limpiar">✕</button></label>
+  </div>
+  <div class="acciones">
+    <button class="a-nueva" title="Nueva carpeta (Ctrl+Shift+N)"><i>＋</i><span>Carpeta</span></button>
+    <button class="a-copiar" title="Copiar (Ctrl+C)"><i>⧉</i><span>Copiar</span></button>
+    <button class="a-cortar" title="Cortar (Ctrl+X)"><i>✂</i><span>Cortar</span></button>
+    <button class="a-pegar" title="Pegar (Ctrl+V)"><i>📋</i><span>Pegar</span></button>
+    <button class="a-renombrar" title="Renombrar (F2)"><i>✎</i><span>Renombrar</span></button>
+    <button class="a-eliminar peligro" title="Enviar a la papelera (Supr)"><i>🗑</i><span>Eliminar</span></button>
+    <span class="flex"></span>
+    <button class="a-filtros" title="Filtrar y ordenar"><i>⚲</i><span>Filtros</span><b class="insignia oculto"></b></button>
+    <button class="a-vista" title="Cambiar vista">▦</button>
+  </div>
+  <div class="chips"></div>
+  <div class="cabecera"><span data-k="nombre">Nombre</span><span data-k="modificado">Modificado</span><span data-k="tipo">Tipo</span><span data-k="tamano">Tamaño</span></div>
+  <div class="archivos" tabindex="0"></div>
+  <div class="estado-panel"><span class="e-n"></span><span class="e-sel"></span></div>`;
+
+export class Panel {
+  /** Carpeta a la que volver si una ruta no existe (la del usuario). */
+  static inicio = '/';
+  readonly id = nuevoId('panel');
+  readonly el = el('section', 'panel', HTML);
+  pestanas: Pestana[] = [];
+  activa = 0;
+  entradas: Entrada[] = [];
+  private indice = new Map<string, number>();
+  private total = 0;
+  private buscando: { n: number; fin: boolean } | null = null;
+  private lista: ListaVirtual;
+  private suprimirClic = false;
+  private solicitud = 0;
+
+  constructor(rutas: string[], activa = 0) {
+    this.pestanas = rutas.map(nuevaPestana);
+    this.activa = Math.max(0, Math.min(activa, this.pestanas.length - 1));
+    this.lista = new ListaVirtual($('.archivos', this.el), {
+      crear: (e) => this.crearFila(e),
+      actualizar: (n, e) => this.actualizarFila(n, e),
+    });
+    this.eventos();
+  }
+
+  get tab(): Pestana {
+    return this.pestanas[this.activa];
+  }
+  get ruta(): string {
+    return this.tab?.ruta ?? '';
+  }
+  private $ = <T extends Element = HTMLElement>(s: string) => $<T>(s, this.el);
+
+  // ---------------------------------------------------------------- pestañas
+  pintarPestanas(): void {
+    const c = this.$('.pestanas');
+    c.innerHTML = this.pestanas
+      .map((t, i) => `<div class="pestana${i === this.activa ? ' activa' : ''}" data-i="${i}" title="${escapar(t.ruta)}">
+        <span class="pi">${t.busqueda ? '⌕' : '📁'}</span><span class="tt">${escapar(t.busqueda ? `«${t.busqueda}»` : nombreDe(t.ruta) || t.ruta)}</span>
+        <button class="x" data-cerrar="${i}" title="Cerrar (Ctrl+W)">✕</button></div>`)
+      .join('');
+    c.querySelector('.activa')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    bus.emit('disposicion', null);
+  }
+
+  async activarPestana(i: number, guardarScroll = true): Promise<void> {
+    if (i < 0 || i >= this.pestanas.length) return;
+    if (guardarScroll && this.tab) this.tab.scroll = this.lista.cont.scrollTop;
+    this.activa = i;
+    this.pintarPestanas();
+    const t = this.tab;
+    const input = this.$<HTMLInputElement>('.buscar input');
+    input.value = t.busqueda ?? '';
+    this.$('.b-limpiar').classList.toggle('oculto', !t.busqueda);
+    if (t.busqueda) await this.consultar({ animar: true });
+    else await this.ir(t.ruta, { historial: t.hist.length === 0, conservarScroll: true });
+  }
+
+  async nuevaPestana(ruta = this.ruta, activarla = true): Promise<void> {
+    this.pestanas.push(nuevaPestana(ruta));
+    if (activarla) await this.activarPestana(this.pestanas.length - 1);
+    else this.pintarPestanas();
+  }
+
+  /** Inserta una pestaña existente (venida de otro panel). */
+  async insertarPestana(t: Pestana, indice = this.pestanas.length): Promise<void> {
+    const vacio = this.pestanas.length === 0;
+    if (!vacio) this.tab.scroll = this.lista.cont.scrollTop;
+    this.pestanas.splice(indice, 0, t);
+    this.activa = indice;
+    await this.activarPestana(indice, false);
+  }
+
+  /** Quita una pestaña y la devuelve. Si el panel queda vacío lo decide quien llama. */
+  sacarPestana(i: number): Pestana {
+    const [t] = this.pestanas.splice(i, 1);
+    t.scroll = i === this.activa ? this.lista.cont.scrollTop : t.scroll;
+    void api.cancelarTamanos(t.id);
+    if (this.activa >= this.pestanas.length || i < this.activa) this.activa = Math.max(0, this.activa - 1);
+    if (this.pestanas.length) void this.activarPestana(this.activa, false);
+    return t;
+  }
+
+  cerrarPestana(i = this.activa): void {
+    const t = this.pestanas[i];
+    if (!t) return;
+    if (this.pestanas.length === 1) {
+      bus.emit('cerrarPanel', this);
+      return;
+    }
+    if (t.busqueda) void api.cancelarBusqueda(t.id);
+    this.sacarPestana(i);
+  }
+
+  destruir(): void {
+    for (const t of this.pestanas) {
+      void api.cancelarTamanos(t.id);
+      if (t.busqueda) void api.cancelarBusqueda(t.id);
+    }
+    this.el.remove();
+  }
+
+  // ---------------------------------------------------------------- navegación
+  async ir(ruta: string, { historial = true, conservarScroll = false, forzar = true } = {}): Promise<void> {
+    const t = this.tab;
+    const cambio = !mismaRuta(t.ruta, ruta);
+    const previa = t.ruta;
+    if (t.busqueda) {
+      void api.cancelarBusqueda(t.id);
+      t.busqueda = null;
+      this.$<HTMLInputElement>('.buscar input').value = '';
+      this.$('.b-limpiar').classList.add('oculto');
+    }
+    t.ruta = ruta;
+    try {
+      await this.consultar({ forzar, animar: cambio || !conservarScroll, scroll: conservarScroll ? t.scroll : cambio ? 0 : undefined });
+    } catch (e) {
+      aviso(String(e), true);
+      // Una pestaña restaurada cuya carpeta ya no existe vuelve a la carpeta de inicio.
+      if (!t.hist.length && !mismaRuta(ruta, Panel.inicio)) return this.ir(Panel.inicio);
+      t.ruta = previa;
+      return;
+    }
+    if (cambio) {
+      t.sel.clear();
+      t.ancla = null;
+      t.filtro.texto = '';
+    }
+    if (historial) {
+      t.hist = t.hist.slice(0, t.idx + 1);
+      if (!t.hist.length || !mismaRuta(t.hist[t.hist.length - 1], ruta)) t.hist.push(ruta);
+      t.idx = t.hist.length - 1;
+    }
+    this.pintarRuta();
+    this.pintarPestanas();
+    this.actualizarNav();
+    this.pedirTamanos();
+    bus.emit('seleccion', this);
+  }
+
+  atras(): void {
+    const t = this.tab;
+    if (t.idx > 0) void this.ir(t.hist[--t.idx], { historial: false });
+  }
+  adelante(): void {
+    const t = this.tab;
+    if (t.idx < t.hist.length - 1) void this.ir(t.hist[++t.idx], { historial: false });
+  }
+  async arriba(): Promise<void> {
+    const p = await api.carpetaPadre(this.ruta);
+    if (p) await this.ir(p);
+  }
+  recargar(forzar = true): Promise<void> {
+    return this.ir(this.ruta, { historial: false, conservarScroll: true, forzar });
+  }
+
+  private actualizarNav(): void {
+    const t = this.tab;
+    this.$<HTMLButtonElement>('.b-atras').disabled = t.idx <= 0;
+    this.$<HTMLButtonElement>('.b-adelante').disabled = t.idx >= t.hist.length - 1;
+  }
+
+  private pintarRuta(): void {
+    const r = this.ruta, s = sep(r);
+    const partes = r.split(/[\\/]/).filter(Boolean);
+    const absoluta = r.startsWith('/');
+    let acc = absoluta ? '/' : '';
+    let html = absoluta ? `<span class="mig" data-r="/">/</span>` : '';
+    partes.forEach((p, i) => {
+      if (i === 0 && !absoluta) acc = /^[A-Za-z]:$/.test(p) ? p + s : p;
+      else acc = (acc.endsWith(s) ? acc : acc + s) + p;
+      html += `${i || absoluta ? '<span class="sep">›</span>' : ''}<span class="mig" data-r="${escapar(acc)}">${escapar(p)}</span>`;
+    });
+    if (this.tab.busqueda) html += `<span class="sep">›</span><span class="mig-busqueda">Resultados de «${escapar(this.tab.busqueda)}»</span>`;
+    this.$('.ruta').innerHTML = html;
+  }
+
+  // ---------------------------------------------------------------- consulta al núcleo
+  async consultar({ forzar = false, animar = false, scroll }: { forzar?: boolean; animar?: boolean; scroll?: number } = {}): Promise<void> {
+    const t = this.tab;
+    const n = ++this.solicitud;
+    const l = await api.consultar({
+      origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : { tipo: 'carpeta', ruta: t.ruta },
+      orden: t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
+    });
+    if (n !== this.solicitud || t !== this.tab) return; // llegó una respuesta más nueva
+    this.entradas = l.entradas;
+    this.total = l.total;
+    this.indice = new Map(l.entradas.map((e, i) => [e.ruta, i]));
+    for (const r of t.sel) if (!this.indice.has(r)) t.sel.delete(r);
+    this.lista.fijar(this.entradas, { animar: animar && estado.ajustes.anim, vista: t.vista });
+    if (scroll !== undefined) this.lista.cont.scrollTop = scroll;
+    this.pintarCabecera();
+    this.pintarChips();
+    this.pintarEstado();
+  }
+
+  private reconsultar = debounce(() => void this.consultar(), 120);
+
+  private pedirTamanos(): void {
+    if (!estado.ajustes.tamanosCarpetas || this.tab.busqueda) return;
+    const dirs = this.entradas.filter((e) => e.es_dir).map((e) => e.ruta);
+    if (dirs.length) void api.calcularTamanos(this.tab.id, dirs);
+  }
+
+  /** Evento del núcleo: terminó el cálculo del tamaño de una carpeta. */
+  tamanoCalculado(canal: string, ruta: string, tamano: number): void {
+    if (canal !== this.tab.id) return;
+    const i = this.indice.get(ruta);
+    if (i === undefined) return;
+    this.entradas[i].tamano = tamano;
+    const n = this.lista.nodo(ruta);
+    if (n) this.actualizarFila(n, this.entradas[i]);
+    const f = this.tab.filtro;
+    // El orden o el filtro por tamaño dependen del dato nuevo: reordenar en Rust.
+    if (this.tab.orden === 'tamano' || f.tam_min != null || f.tam_max != null) this.reconsultar();
+    if (this.tab.sel.has(ruta)) bus.emit('seleccion', this);
+  }
+
+  progresoBusqueda(canal: string, n: number, fin: boolean): void {
+    if (canal !== this.tab.id || !this.tab.busqueda) return;
+    this.buscando = { n, fin };
+    this.reconsultar();
+  }
+
+  private buscar = debounce((texto: string) => {
+    const t = this.tab;
+    texto = texto.trim();
+    if (!texto) return this.limpiarBusqueda();
+    t.busqueda = texto;
+    t.sel.clear();
+    this.buscando = { n: 0, fin: false };
+    void api.buscar(t.id, t.ruta, texto);
+    this.pintarRuta();
+    this.pintarPestanas();
+    void this.consultar({ animar: true, scroll: 0 });
+  }, 280);
+
+  limpiarBusqueda(): void {
+    const t = this.tab;
+    this.$<HTMLInputElement>('.buscar input').value = '';
+    this.$('.b-limpiar').classList.add('oculto');
+    if (!t.busqueda) return;
+    void api.cancelarBusqueda(t.id);
+    t.busqueda = null;
+    this.buscando = null;
+    void this.recargar(false);
+  }
+
+  // ---------------------------------------------------------------- filtros y orden
+  aplicarFiltro(f: Partial<Filtro>): void {
+    Object.assign(this.tab.filtro, f);
+    void this.consultar({ animar: true });
+  }
+  ordenar(k: Orden, asc?: boolean): void {
+    const t = this.tab;
+    t.asc = asc ?? (t.orden === k ? !t.asc : k === 'nombre' || k === 'tipo');
+    t.orden = k;
+    void this.consultar();
+  }
+  cambiarVista(): void {
+    this.tab.vista = this.tab.vista === 'lista' ? 'cuadricula' : 'lista';
+    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: estado.ajustes.anim });
+    this.pintarCabecera();
+  }
+
+  private pintarCabecera(): void {
+    const t = this.tab;
+    this.$('.cabecera').classList.toggle('oculto', t.vista === 'cuadricula');
+    this.$('.a-vista').textContent = t.vista === 'lista' ? '▦' : '☰';
+    $$('.cabecera span', this.el).forEach((s) => {
+      s.classList.toggle('orden', s.dataset.k === t.orden);
+      s.dataset.dir = t.asc ? '↑' : '↓';
+    });
+    const n = filtroActivo(t.filtro);
+    const ins = this.$('.insignia');
+    ins.textContent = String(n);
+    ins.classList.toggle('oculto', !n);
+  }
+
+  private pintarChips(): void {
+    const f = this.tab.filtro, chips: [string, Partial<Filtro>][] = [];
+    if (f.tipos.length) chips.push([`Tipo: ${f.tipos.length} seleccionado${f.tipos.length > 1 ? 's' : ''}`, { tipos: [] }]);
+    if (f.tam_min != null || f.tam_max != null)
+      chips.push([`Tamaño: ${f.tam_min != null ? fmtTam(f.tam_min) : '0'} – ${f.tam_max != null ? fmtTam(f.tam_max) : '∞'}`, { tam_min: null, tam_max: null }]);
+    if (f.desde != null || f.hasta != null)
+      chips.push([`Modificado: ${f.desde ? new Date(f.desde).toLocaleDateString('es') : '…'} – ${f.hasta ? new Date(f.hasta).toLocaleDateString('es') : 'hoy'}`, { desde: null, hasta: null }]);
+    if (f.texto) chips.push([`Nombre contiene «${f.texto}»`, { texto: '' }]);
+    const c = this.$('.chips');
+    c.innerHTML = chips.map(([t], i) => `<span class="chip" data-i="${i}">${escapar(t)}<button title="Quitar filtro">✕</button></span>`).join('') + (chips.length > 1 ? `<button class="chip-limpiar">Quitar todos</button>` : '');
+    c.onclick = (e) => {
+      const b = (e.target as HTMLElement).closest('.chip button,.chip-limpiar');
+      if (!b) return;
+      if (b.classList.contains('chip-limpiar')) this.aplicarFiltro(filtroVacio());
+      else this.aplicarFiltro(chips[Number((b.parentElement as HTMLElement).dataset.i)][1]);
+    };
+  }
+
+  pintarEstado(): void {
+    const t = this.tab, n = this.entradas.length;
+    let txt = `${n.toLocaleString('es')} elemento${n === 1 ? '' : 's'}`;
+    if (filtroActivo(t.filtro) && n !== this.total) txt += ` de ${this.total.toLocaleString('es')}`;
+    if (t.busqueda && this.buscando) txt = this.buscando.fin ? `${txt} encontrados` : `Buscando… ${this.buscando.n.toLocaleString('es')} encontrados`;
+    this.$('.e-n').textContent = txt;
+    const sel = [...t.sel].map((r) => this.entradas[this.indice.get(r)!]).filter(Boolean);
+    const tot = sel.reduce((s, e) => s + (e.tamano ?? 0), 0);
+    this.$('.e-sel').textContent = sel.length ? `${sel.length} seleccionado${sel.length === 1 ? '' : 's'}${tot ? ' · ' + fmtTam(tot) : ''}` : '';
+    if (!n) this.lista.lienzo.innerHTML = `<div class="vacio">${t.busqueda ? (this.buscando?.fin ? 'Sin resultados' : 'Buscando…') : filtroActivo(t.filtro) ? 'Ningún elemento coincide con los filtros' : 'Esta carpeta está vacía'}</div>`;
+    else this.lista.lienzo.querySelector(':scope > .vacio')?.remove();
+  }
+
+  // ---------------------------------------------------------------- filas
+  private crearFila(e: Entrada): HTMLElement {
+    const n = el('div', 'fila');
+    n.dataset.r = e.ruta;
+    const mini = estado.ajustes.miniaturas && tieneMiniatura(e);
+    n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${escapar(e.nombre)}</span></div>
+      <div class="col-m">${fmtFecha(e.modificado)}</div><div class="col-ti">${escapar(tipoLegible(e))}</div><div class="col-t"></div>`;
+    const img = n.querySelector('img');
+    if (img) img.onerror = () => img.replaceWith(el('span', 'ic', icono(e)));
+    this.actualizarFila(n, e);
+    return n;
+  }
+
+  private actualizarFila(n: HTMLElement, e: Entrada): void {
+    const t = this.tab;
+    n.classList.toggle('sel', t.sel.has(e.ruta));
+    n.classList.toggle('cortado', !!estado.portapapeles?.cortar && estado.portapapeles.rutas.includes(e.ruta));
+    n.classList.toggle('oculto-arch', e.oculto);
+    const c = n.querySelector('.col-t')!;
+    const calc = e.es_dir && e.tamano == null && estado.ajustes.tamanosCarpetas && !t.busqueda;
+    c.classList.toggle('calculando', calc);
+    c.textContent = calc ? '' : fmtTam(e.tamano);
+  }
+
+  porRuta(r: string): Entrada | undefined {
+    const i = this.indice.get(r);
+    return i === undefined ? undefined : this.entradas[i];
+  }
+  seleccion(): string[] {
+    return [...this.tab.sel];
+  }
+  seleccionadas(): Entrada[] {
+    return this.seleccion().map((r) => this.porRuta(r)).filter((e): e is Entrada => !!e);
+  }
+
+  seleccionar(rutas: string[], ancla?: string): void {
+    this.tab.sel = new Set(rutas);
+    if (ancla !== undefined) this.tab.ancla = ancla;
+    this.lista.refrescar();
+    this.pintarEstado();
+    bus.emit('seleccion', this);
+  }
+
+  private clicFila(ruta: string, ev: MouseEvent): void {
+    const t = this.tab;
+    if (ev.shiftKey && t.ancla && this.indice.has(t.ancla)) {
+      const a = this.indice.get(t.ancla)!, b = this.indice.get(ruta)!;
+      const rango = this.entradas.slice(Math.min(a, b), Math.max(a, b) + 1).map((e) => e.ruta);
+      this.seleccionar(ev.ctrlKey ? [...new Set([...t.sel, ...rango])] : rango);
+    } else if (ev.ctrlKey || ev.metaKey) {
+      const s = new Set(t.sel);
+      s.has(ruta) ? s.delete(ruta) : s.add(ruta);
+      this.seleccionar([...s], ruta);
+    } else this.seleccionar([ruta], ruta);
+  }
+
+  /** Mover el cursor con el teclado (flechas, Inicio, Fin, RePág, AvPág). */
+  moverCursor(tecla: string, ampliar: boolean): void {
+    const n = this.entradas.length;
+    if (!n) return;
+    const t = this.tab, cols = this.lista.cols;
+    const actual = t.ancla && this.indice.has(t.ancla) ? this.indice.get(t.ancla)! : -1;
+    const pagina = Math.max(1, Math.floor(this.lista.cont.clientHeight / 34)) * cols;
+    const delta: Record<string, number> = { ArrowDown: cols, ArrowUp: -cols, ArrowRight: 1, ArrowLeft: -1, PageDown: pagina, PageUp: -pagina };
+    let i = tecla === 'Home' ? 0 : tecla === 'End' ? n - 1 : actual < 0 ? 0 : actual + (delta[tecla] ?? 0);
+    i = Math.max(0, Math.min(n - 1, i));
+    const ruta = this.entradas[i].ruta;
+    if (ampliar && actual >= 0) {
+      const desde = t.sel.size ? Math.min(...[...t.sel].map((r) => this.indice.get(r) ?? i), i) : i;
+      this.seleccionar(this.entradas.slice(Math.min(desde, i), Math.max(desde, i) + 1).map((e) => e.ruta));
+      t.ancla = ruta;
+    } else this.seleccionar([ruta], ruta);
+    this.lista.asegurarVisible(i);
+  }
+
+  /** Selecciona el primer elemento cuyo nombre empieza por lo tecleado. */
+  private tecleado = '';
+  private tTecleo = 0;
+  saltarA(letra: string): void {
+    clearTimeout(this.tTecleo);
+    this.tecleado += letra.toLowerCase();
+    this.tTecleo = window.setTimeout(() => (this.tecleado = ''), 700);
+    const i = this.entradas.findIndex((e) => e.nombre.toLowerCase().startsWith(this.tecleado));
+    if (i >= 0) {
+      this.seleccionar([this.entradas[i].ruta], this.entradas[i].ruta);
+      this.lista.asegurarVisible(i);
+    }
+  }
+
+  abrir(ruta: string, nuevaPestana = false): void {
+    const e = this.porRuta(ruta);
+    if (!e) return;
+    if (e.es_dir) void (nuevaPestana ? this.nuevaPestana(ruta, false) : this.ir(ruta));
+    else api.abrir(ruta).catch((x) => aviso(String(x), true));
+  }
+
+  // ---------------------------------------------------------------- operaciones
+  private async operar(fn: () => Promise<unknown>, ok: string | null, afectadas: string[]): Promise<void> {
+    try {
+      await fn();
+      if (ok) aviso(ok);
+    } catch (e) {
+      aviso(String(e), true);
+    }
+    bus.emit('cambios', afectadas);
+  }
+
+  copiar(cortar: boolean): void {
+    if (!this.tab.sel.size) return;
+    estado.portapapeles = { rutas: this.seleccion(), cortar };
+    bus.emit('portapapeles', null);
+    aviso(cortar ? 'Cortado: pega con Ctrl+V' : 'Copiado: pega con Ctrl+V');
+  }
+
+  pegar(destino = this.ruta): void {
+    const p = estado.portapapeles;
+    if (!p || this.tab.busqueda) return;
+    const n = p.rutas.length;
+    void this.operar(
+      async () => {
+        await (p.cortar ? api.mover(p.rutas, destino) : api.copiar(p.rutas, destino));
+        if (p.cortar) estado.portapapeles = null;
+      },
+      `${n} elemento${n === 1 ? '' : 's'} ${p.cortar ? 'movido' : 'copiado'}${n === 1 ? '' : 's'}`,
+      [destino, ...p.rutas.map(padreDe)],
+    );
+  }
+
+  eliminar(): void {
+    const rutas = this.seleccion();
+    if (!rutas.length) return;
+    void this.operar(() => api.eliminar(rutas), `${rutas.length === 1 ? nombreDe(rutas[0]) : rutas.length + ' elementos'} a la papelera`, rutas.map(padreDe));
+  }
+
+  async nuevaCarpeta(): Promise<void> {
+    if (this.tab.busqueda) return;
+    const nombre = await pedirTexto('Nombre de la carpeta', 'Nueva carpeta');
+    if (!nombre) return;
+    await this.operar(() => api.crearCarpeta(this.ruta, nombre), null, [this.ruta]);
+    const nueva = this.entradas.find((e) => e.nombre === nombre);
+    if (nueva) this.seleccionar([nueva.ruta], nueva.ruta);
+  }
+
+  renombrar(): void {
+    const [r] = this.seleccion();
+    const e = r && this.porRuta(r);
+    if (!e || this.tab.sel.size !== 1) return;
+    this.lista.asegurarVisible(this.indice.get(r)!);
+    requestAnimationFrame(() => {
+      const n = this.lista.nodo(r);
+      const t = n?.querySelector('.t');
+      if (!n || !t) return;
+      const inp = el('input', 'renombrar');
+      inp.value = e.nombre;
+      inp.spellcheck = false;
+      t.replaceWith(inp);
+      inp.focus();
+      inp.setSelectionRange(0, e.es_dir || !e.nombre.includes('.') ? e.nombre.length : e.nombre.lastIndexOf('.'));
+      let hecho = false;
+      const fin = (ok: boolean) => {
+        if (hecho) return;
+        hecho = true;
+        const v = inp.value.trim();
+        inp.replaceWith(t);
+        if (ok && v && v !== e.nombre)
+          void this.operar(async () => {
+            const nueva = await api.renombrar(r, v);
+            this.tab.sel = new Set([nueva]);
+            this.tab.ancla = nueva;
+          }, null, [padreDe(r)]);
+        this.lista.cont.focus();
+      };
+      inp.onkeydown = (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') fin(true);
+        if (ev.key === 'Escape') fin(false);
+      };
+      inp.onblur = () => fin(true);
+      inp.onpointerdown = (ev) => ev.stopPropagation();
+      inp.ondblclick = (ev) => ev.stopPropagation();
+    });
+  }
+
+  /** Mueve o copia rutas a un destino (arrastrar y soltar, también desde otras apps). */
+  soltar(rutas: string[], destino: string, copiar: boolean): Promise<void> {
+    const n = rutas.length;
+    return this.operar(
+      () => (copiar ? api.copiar(rutas, destino) : api.mover(rutas, destino)),
+      `${n} elemento${n === 1 ? '' : 's'} ${copiar ? 'copiado' : 'movido'}${n === 1 ? '' : 's'} a ${nombreDe(destino)}`,
+      [destino, ...rutas.map(padreDe)],
+    );
+  }
+
+  /** Otra operación cambió carpetas: recargar si esta pestaña muestra alguna. */
+  alCambiar(carpetas: string[]): void {
+    const t = this.tab;
+    if (t.busqueda) {
+      if (carpetas.some((c) => dentroDe(c, t.ruta))) void this.consultar();
+      return;
+    }
+    if (carpetas.some((c) => mismaRuta(c, t.ruta) || dentroDe(c, t.ruta))) void this.recargar();
+  }
+
+  menuFilas(x: number, y: number): void {
+    const sel = this.seleccionadas();
+    const una = sel.length === 1 ? sel[0] : null;
+    const dirs = sel.filter((e) => e.es_dir);
+    const items: ItemMenu[] = [
+      { texto: 'Abrir', icono: '↗', atajo: 'Intro', accion: () => sel.forEach((e) => this.abrir(e.ruta, sel.length > 1)) },
+    ];
+    if (dirs.length) {
+      items.push({ texto: 'Abrir en nueva pestaña', icono: '⧉', accion: () => dirs.forEach((d) => void this.nuevaPestana(d.ruta, false)) });
+      items.push({ texto: 'Abrir en vista dividida', icono: '◫', accion: () => bus.emit('dividir', { panel: this, ruta: dirs[0].ruta }) });
+      items.push({ texto: 'Abrir en ventana nueva', icono: '⧠', accion: () => dirs.forEach((d) => void api.nuevaVentana(d.ruta)) });
+      items.push({ texto: 'Fijar en el lateral', icono: '📌', accion: () => fijar(dirs.map((d) => d.ruta)) });
+    }
+    if (this.tab.busqueda && una) items.push({ texto: 'Abrir ubicación', icono: '📂', accion: () => void this.ir(padreDe(una.ruta)) });
+    items.push('-', { texto: 'Copiar', icono: '⧉', atajo: 'Ctrl+C', accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: 'Ctrl+X', accion: () => this.copiar(true) });
+    if (una?.es_dir && estado.portapapeles) items.push({ texto: 'Pegar dentro', icono: '📋', accion: () => this.pegar(una.ruta) });
+    if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: 'F2', accion: () => this.renombrar() });
+    items.push('-', { texto: 'Eliminar', icono: '🗑', atajo: 'Supr', peligro: true, accion: () => this.eliminar() });
+    menu(x, y, items);
+  }
+
+  menuFondo(x: number, y: number): void {
+    menu(x, y, [
+      { texto: 'Nueva carpeta', icono: '＋', atajo: 'Ctrl+Shift+N', accion: () => void this.nuevaCarpeta() },
+      { texto: 'Pegar', icono: '📋', atajo: 'Ctrl+V', accion: () => this.pegar() },
+      '-',
+      { texto: this.tab.vista === 'lista' ? 'Ver como cuadrícula' : 'Ver como lista', icono: '▦', accion: () => this.cambiarVista() },
+      { texto: 'Filtrar y ordenar…', icono: '⚲', accion: () => abrirFiltros(this, this.$('.a-filtros')) },
+      { texto: 'Fijar esta carpeta en el lateral', icono: '📌', accion: () => fijar([this.ruta]) },
+      { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
+    ]);
+  }
+
+  // ---------------------------------------------------------------- eventos del DOM
+  private eventos(): void {
+    const ar = this.lista.cont;
+    this.el.addEventListener('pointerdown', () => activar(this), true);
+
+    this.$('.mas').onclick = () => void this.nuevaPestana();
+    const tira = this.$('.pestanas');
+    tira.addEventListener('pointerdown', (e) => {
+      const p = (e.target as HTMLElement).closest<HTMLElement>('.pestana');
+      if (!p || e.button !== 0 || (e.target as HTMLElement).closest('.x')) return;
+      const i = Number(p.dataset.i);
+      if (i !== this.activa) void this.activarPestana(i);
+      iniciarArrastrePestana(e, this, i);
+    });
+    tira.onclick = (e) => {
+      const x = (e.target as HTMLElement).closest<HTMLElement>('[data-cerrar]');
+      if (x) this.cerrarPestana(Number(x.dataset.cerrar));
+    };
+    tira.onauxclick = (e) => {
+      const p = (e.target as HTMLElement).closest<HTMLElement>('.pestana');
+      if (p && e.button === 1) this.cerrarPestana(Number(p.dataset.i));
+    };
+    tira.onmousedown = (e) => e.button === 1 && e.preventDefault();
+    tira.oncontextmenu = (e) => {
+      const p = (e.target as HTMLElement).closest<HTMLElement>('.pestana');
+      if (!p) return;
+      e.preventDefault();
+      const i = Number(p.dataset.i), t = this.pestanas[i];
+      menu(e.clientX, e.clientY, [
+        { texto: 'Duplicar pestaña', icono: '⧉', accion: () => void this.nuevaPestana(t.ruta) },
+        { texto: 'Dividir a la derecha', icono: '◫', accion: () => bus.emit('dividir', { panel: this, ruta: t.ruta }) },
+        { texto: 'Mover a ventana nueva', icono: '⧠', accion: () => bus.emit('aVentana', { panel: this, indice: i }) },
+        { texto: 'Fijar carpeta en el lateral', icono: '📌', accion: () => fijar([t.ruta]) },
+        '-',
+        { texto: 'Cerrar las demás', icono: '✕', accion: () => { this.pestanas = [t]; this.activa = 0; void this.activarPestana(0); } },
+        { texto: 'Cerrar', icono: '✕', atajo: 'Ctrl+W', accion: () => this.cerrarPestana(i) },
+      ]);
+    };
+
+    this.$('.b-atras').onclick = () => this.atras();
+    this.$('.b-adelante').onclick = () => this.adelante();
+    this.$('.b-arriba').onclick = () => void this.arriba();
+    this.$('.b-recargar').onclick = () => void this.recargar();
+
+    const ruta = this.$('.ruta'), ri = this.$<HTMLInputElement>('.ruta-input');
+    ruta.onclick = (e) => {
+      const m = (e.target as HTMLElement).closest<HTMLElement>('.mig');
+      if (m) return void this.ir(m.dataset.r!);
+      this.editarRuta();
+    };
+    const cerrarRuta = () => {
+      ri.classList.add('oculto');
+      ruta.classList.remove('oculto');
+    };
+    ri.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const v = ri.value.trim();
+        cerrarRuta();
+        if (v) void this.ir(v.replace(/^"|"$/g, ''));
+      }
+      if (e.key === 'Escape') cerrarRuta();
+    };
+    ri.onblur = cerrarRuta;
+
+    const bi = this.$<HTMLInputElement>('.buscar input');
+    bi.oninput = () => {
+      this.$('.b-limpiar').classList.toggle('oculto', !bi.value);
+      this.buscar(bi.value);
+    };
+    bi.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        this.limpiarBusqueda();
+        ar.focus();
+      }
+      if (e.key === 'ArrowDown') {
+        ar.focus();
+        this.moverCursor('Home', false);
+      }
+    };
+    this.$('.b-limpiar').onclick = () => this.limpiarBusqueda();
+
+    this.$('.a-nueva').onclick = () => void this.nuevaCarpeta();
+    this.$('.a-copiar').onclick = () => this.copiar(false);
+    this.$('.a-cortar').onclick = () => this.copiar(true);
+    this.$('.a-pegar').onclick = () => this.pegar();
+    this.$('.a-renombrar').onclick = () => this.renombrar();
+    this.$('.a-eliminar').onclick = () => this.eliminar();
+    this.$('.a-vista').onclick = () => this.cambiarVista();
+    this.$('.a-filtros').onclick = (e) => abrirFiltros(this, e.currentTarget as HTMLElement);
+    this.$('.cabecera').onclick = (e) => {
+      const k = (e.target as HTMLElement).dataset.k as Orden | undefined;
+      if (k) this.ordenar(k);
+    };
+
+    ar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      if (!f) return;
+      const r = f.dataset.r!;
+      // Al empezar a arrastrar algo no seleccionado, se arrastra solo eso.
+      if (!this.tab.sel.has(r) && !e.ctrlKey && !e.shiftKey) this.seleccionar([r], r);
+      iniciarArrastreArchivos(e, this, () => this.seleccion(), () => (this.suprimirClic = true));
+    });
+    ar.onclick = (e) => {
+      if (this.suprimirClic) return void (this.suprimirClic = false);
+      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      if (f) this.clicFila(f.dataset.r!, e);
+      else if (!e.ctrlKey) this.seleccionar([]);
+    };
+    ar.ondblclick = (e) => {
+      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      if (f) this.abrir(f.dataset.r!);
+    };
+    ar.onauxclick = (e) => {
+      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      if (f && e.button === 1 && this.porRuta(f.dataset.r!)?.es_dir) void this.nuevaPestana(f.dataset.r!, false);
+    };
+    ar.oncontextmenu = (e) => {
+      e.preventDefault();
+      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      if (f) {
+        if (!this.tab.sel.has(f.dataset.r!)) this.seleccionar([f.dataset.r!], f.dataset.r!);
+        this.menuFilas(e.clientX, e.clientY);
+      } else this.menuFondo(e.clientX, e.clientY);
+    };
+  }
+
+  editarRuta(): void {
+    const ruta = this.$('.ruta'), ri = this.$<HTMLInputElement>('.ruta-input');
+    ruta.classList.add('oculto');
+    ri.classList.remove('oculto');
+    ri.value = this.ruta;
+    ri.focus();
+    ri.select();
+  }
+  enfocarBusqueda(): void {
+    this.$<HTMLInputElement>('.buscar input').focus();
+  }
+  enfocarLista(): void {
+    this.lista.cont.focus({ preventScroll: true });
+  }
+  refrescarFilas(): void {
+    this.lista.refrescar();
+  }
+  /** Vuelve a crear las filas (p. ej. al activar o desactivar miniaturas). */
+  repintar(): void {
+    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: true });
+  }
+}

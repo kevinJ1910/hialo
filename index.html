@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es" data-tema="oscuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hialo</title>
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <div class="ventana">
+    <header class="titulo" data-tauri-drag-region>
+      <div class="marca" data-tauri-drag-region><img src="/icono.svg" alt="">Hialo</div>
+      <div class="herramientas">
+        <button id="b-dividir" class="icono-t" title="Dividir vista (Ctrl+\)">◫</button>
+        <button id="b-previa" class="icono-t" title="Panel de vista previa (Alt+P)">◧</button>
+        <button id="b-ajustes" class="icono-t" title="Personalización">⚙</button>
+      </div>
+      <div class="controles">
+        <button id="b-min" title="Minimizar"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+        <button id="b-max" title="Maximizar"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5"/></svg></button>
+        <button id="b-cerrar" class="cerrar" title="Cerrar"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+      </div>
+    </header>
+
+    <div class="cuerpo">
+      <aside class="lateral">
+        <section data-zona="fijados">
+          <h6>Fijados</h6>
+          <nav id="fijados"></nav>
+        </section>
+        <h6>Acceso rápido</h6>
+        <nav id="accesos"></nav>
+        <h6>Unidades</h6>
+        <nav id="unidades"></nav>
+      </aside>
+
+      <main id="paneles" class="paneles"></main>
+
+      <aside id="previa" class="lado previa cerrado"><div id="previa-cont" class="previa-cont"></div></aside>
+
+      <aside id="ajustes" class="lado ajustes cerrado">
+        <h3>Personalización</h3>
+        <label>Tema
+          <div class="seg" id="s-tema"><button data-v="oscuro">Oscuro</button><button data-v="claro">Claro</button><button data-v="auto">Sistema</button></div>
+        </label>
+        <label>Color de acento
+          <div class="colores" id="s-acento"></div>
+          <input type="color" id="s-acento-libre" title="Elegir cualquier color">
+        </label>
+        <label>Superficie
+          <div class="seg" id="s-superficie"><button data-v="grafito">Grafito</button><button data-v="medianoche">Medianoche</button><button data-v="ciruela">Ciruela</button><button data-v="bosque">Bosque</button><button data-v="arena">Arena</button></div>
+        </label>
+        <label>Redondeo de esquinas <output id="o-radio"></output><input type="range" id="s-radio" min="0" max="20"></label>
+        <label>Densidad
+          <div class="seg" id="s-densidad"><button data-v="compacta">Compacta</button><button data-v="normal">Normal</button><button data-v="amplia">Amplia</button></div>
+        </label>
+        <label class="interruptor"><input type="checkbox" id="s-anim"><span></span>Animaciones</label>
+        <label class="interruptor"><input type="checkbox" id="s-tamanos"><span></span>Calcular tamaño de carpetas</label>
+        <label class="interruptor"><input type="checkbox" id="s-miniaturas"><span></span>Miniaturas de imágenes</label>
+        <label class="interruptor"><input type="checkbox" id="s-ocultos"><span></span>Mostrar archivos ocultos</label>
+        <button id="s-reset" class="boton-sec">Restablecer</button>
+      </aside>
+    </div>
+  </div>
+
+  <div id="menu" class="menu oculto"></div>
+  <div id="aviso" class="aviso oculto"></div>
+  <div id="rapida" class="rapida oculto">
+    <button class="rapida-nav" id="rapida-ant" title="Anterior (←)">‹</button>
+    <figure><img id="rapida-img" alt=""><figcaption id="rapida-pie"></figcaption></figure>
+    <button class="rapida-nav" id="rapida-sig" title="Siguiente (→)">›</button>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

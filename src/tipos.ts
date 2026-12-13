@@ -1,0 +1,88 @@
+// Tipos que reflejan las estructuras serializadas por el núcleo en Rust (src-tauri/src).
+
+export type Tipo = 'carpeta' | 'imagen' | 'video' | 'audio' | 'documento' | 'comprimido' | 'codigo' | 'ejecutable' | 'otro';
+
+export interface Entrada {
+  nombre: string;
+  ruta: string;
+  es_dir: boolean;
+  /** Bytes. `null` en carpetas cuyo tamaño aún no se calculó. */
+  tamano: number | null;
+  modificado: number;
+  extension: string;
+  tipo: Tipo;
+  oculto: boolean;
+}
+
+export type Orden = 'nombre' | 'modificado' | 'tamano' | 'tipo';
+
+export interface Filtro {
+  tipos: Tipo[];
+  tam_min: number | null;
+  tam_max: number | null;
+  desde: number | null;
+  hasta: number | null;
+  texto: string;
+}
+
+export type Origen = { tipo: 'carpeta'; ruta: string } | { tipo: 'busqueda'; canal: string };
+
+export interface Consulta {
+  origen: Origen;
+  orden: Orden;
+  asc: boolean;
+  ocultos: boolean;
+  filtro: Filtro;
+  forzar: boolean;
+}
+
+export interface Listado {
+  entradas: Entrada[];
+  total: number;
+}
+
+export interface Unidad {
+  nombre: string;
+  punto_montaje: string;
+  total: number;
+  libre: number;
+}
+
+export interface Acceso {
+  nombre: string;
+  ruta: string;
+  icono: string;
+}
+
+export interface TamanoCarpeta {
+  canal: string;
+  ruta: string;
+  tamano: number;
+}
+
+export interface ProgresoBusqueda {
+  canal: string;
+  encontrados: number;
+  fin: boolean;
+}
+
+export type Vista = 'lista' | 'cuadricula';
+
+/** Estado propio de cada pestaña. */
+export interface Pestana {
+  id: string;
+  ruta: string;
+  hist: string[];
+  idx: number;
+  orden: Orden;
+  asc: boolean;
+  filtro: Filtro;
+  vista: Vista;
+  /** Texto de la búsqueda recursiva en curso, o `null` si se muestra la carpeta. */
+  busqueda: string | null;
+  scroll: number;
+  sel: Set<string>;
+  ancla: string | null;
+}
+
+export const filtroVacio = (): Filtro => ({ tipos: [], tam_min: null, tam_max: null, desde: null, hasta: null, texto: '' });

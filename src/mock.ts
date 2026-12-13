@@ -1,0 +1,206 @@
+// Sistema de archivos simulado para desarrollar y probar la interfaz en un navegador, sin Tauri.
+import type { Consulta, Entrada, Listado, Tipo } from './tipos';
+
+const EXT_TIPO: Record<string, Tipo> = {
+  png: 'imagen', jpg: 'imagen', jpeg: 'imagen', svg: 'imagen', mp4: 'video', mkv: 'video', mp3: 'audio', flac: 'audio',
+  pdf: 'documento', txt: 'documento', md: 'documento', docx: 'documento', xlsx: 'documento', zip: 'comprimido', rar: 'comprimido',
+  rs: 'codigo', ts: 'codigo', json: 'codigo', exe: 'ejecutable',
+};
+
+interface Nodo { dir: boolean; tamano: number; mod: number; hijos?: Map<string, Nodo> }
+const ahora = Date.now();
+const dia = 86_400_000;
+let semilla = 7;
+const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647);
+
+function carpeta(hijos: Record<string, Nodo>): Nodo {
+  return { dir: true, tamano: 0, mod: ahora - azar() * 400 * dia, hijos: new Map(Object.entries(hijos)) };
+}
+const archivo = (tamano: number, dias = azar() * 500): Nodo => ({ dir: false, tamano, mod: ahora - dias * dia });
+
+function muchas(n: number): Record<string, Nodo> {
+  const r: Record<string, Nodo> = {};
+  for (let i = 1; i <= n; i++) r[`foto_${i}.jpg`] = archivo(Math.round(5e5 + azar() * 6e6));
+  return r;
+}
+
+const raiz = carpeta({
+  Usuarios: carpeta({
+    kevin: carpeta({
+      Escritorio: carpeta({ 'presentación.pptx': archivo(4.2e6), 'notas.txt': archivo(1300, 0.2) }),
+      Descargas: carpeta({
+        'instalador.exe': archivo(8.6e7, 1), 'atardecer.png': archivo(8.1e5, 3), 'montaña.jpg': archivo(2.2e6, 12), 'informe.pdf': archivo(2.4e6, 40),
+        'video.mp4': archivo(4.4e8, 90), 'app.zip': archivo(7.7e7, 200), 'notas.txt': archivo(1200, 0.1), '.oculto': archivo(10),
+        Proyectos: carpeta({ hialo: carpeta({ 'main.rs': archivo(4000), 'Cargo.toml': archivo(500), src: carpeta({ 'lib.rs': archivo(9000) }) }), web: carpeta({ 'index.ts': archivo(2000) }) }),
+        Música: carpeta({ 'canción.mp3': archivo(6.1e6), 'álbum.flac': archivo(3.4e7) }),
+      }),
+      Documentos: carpeta({ 'tesis.docx': archivo(1.5e6), 'datos.xlsx': archivo(8e5), Facturas: carpeta({ 'enero.pdf': archivo(2e5), 'febrero.pdf': archivo(2.2e5) }) }),
+      Imágenes: carpeta(muchas(2000)),
+      Música: carpeta({}),
+      Vídeos: carpeta({ 'viaje.mkv': archivo(2.3e9) }),
+    }),
+  }),
+  'Archivos de programa': carpeta({ Hialo: carpeta({ 'hialo.exe': archivo(1.2e7) }) }),
+});
+
+const S = '\\';
+const partes = (r: string) => r.replace(/^C:\\?/i, '').split(/[\\/]/).filter(Boolean);
+function nodo(r: string): Nodo | undefined {
+  let n: Nodo | undefined = raiz;
+  for (const p of partes(r)) n = n?.hijos?.get(p);
+  return n;
+}
+const unir = (d: string, n: string) => (d.endsWith(S) ? d + n : d + S + n);
+const tamanoRec = (n: Nodo): number => (n.dir ? [...n.hijos!.values()].reduce((s, h) => s + tamanoRec(h), 0) : n.tamano);
+
+function entrada(ruta: string, nombre: string, n: Nodo, tamanos: Map<string, number>): Entrada {
+  const ext = n.dir || !nombre.includes('.') ? '' : nombre.split('.').pop()!.toLowerCase();
+  return {
+    nombre, ruta, es_dir: n.dir, tamano: n.dir ? (tamanos.get(ruta) ?? null) : n.tamano, modificado: n.mod, extension: ext,
+    tipo: n.dir ? 'carpeta' : (EXT_TIPO[ext] ?? 'otro'), oculto: nombre.startsWith('.'),
+  };
+}
+
+function ordenar(v: Entrada[], c: Consulta): Entrada[] {
+  const col = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+  return v.sort((a, b) => {
+    if (a.es_dir !== b.es_dir) return a.es_dir ? -1 : 1;
+    const k = c.orden === 'nombre' ? 0 : c.orden === 'modificado' ? a.modificado - b.modificado : c.orden === 'tamano' ? (a.tamano ?? -1) - (b.tamano ?? -1) : a.tipo.localeCompare(b.tipo);
+    const o = k || col.compare(a.nombre, b.nombre);
+    return c.asc ? o : -o;
+  });
+}
+
+function filtrar(v: Entrada[], c: Consulta): Entrada[] {
+  const f = c.filtro, t = f.texto.toLowerCase();
+  return v.filter((e) => {
+    if (f.tipos.length && !f.tipos.includes(e.tipo)) return false;
+    if (f.tam_min != null || f.tam_max != null) {
+      if (e.tamano == null) return false;
+      if ((f.tam_min != null && e.tamano < f.tam_min) || (f.tam_max != null && e.tamano > f.tam_max)) return false;
+    }
+    if ((f.desde != null && e.modificado < f.desde) || (f.hasta != null && e.modificado > f.hasta)) return false;
+    return !t || e.nombre.toLowerCase().includes(t);
+  });
+}
+
+class Simulacion {
+  private oyentes = new Map<string, ((d: unknown) => void)[]>();
+  private tamanos = new Map<string, number>();
+  private busquedas = new Map<string, Entrada[]>();
+  private imagenes = new Map<string, string>();
+
+  escuchar(ev: string, fn: (d: unknown) => void) {
+    this.oyentes.set(ev, [...(this.oyentes.get(ev) ?? []), fn]);
+  }
+  private emitir(ev: string, d: unknown) {
+    this.oyentes.get(ev)?.forEach((f) => f(d));
+  }
+
+  imagen(ruta: string): string {
+    let u = this.imagenes.get(ruta);
+    if (u) return u;
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = 170;
+    const g = c.getContext('2d')!;
+    const h = [...ruta].reduce((s, ch) => s + ch.charCodeAt(0), 0) % 360;
+    const gr = g.createLinearGradient(0, 0, 240, 170);
+    gr.addColorStop(0, `hsl(${h},75%,62%)`); gr.addColorStop(1, `hsl(${(h + 70) % 360},65%,34%)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 240, 170);
+    g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.arc(170, 55, 26, 0, 7); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.moveTo(0, 170); g.lineTo(90, 80); g.lineTo(170, 170); g.fill();
+    u = c.toDataURL('image/jpeg', 0.8);
+    this.imagenes.set(ruta, u);
+    return u;
+  }
+
+  async invocar(cmd: string, a: Record<string, any>): Promise<unknown> {
+    await new Promise((r) => setTimeout(r, 15));
+    switch (cmd) {
+      case 'consultar': {
+        const c = a.consulta as Consulta;
+        let base: Entrada[];
+        if (c.origen.tipo === 'carpeta') {
+          const n = nodo(c.origen.ruta);
+          if (!n?.dir) throw `No se encontró la carpeta «${c.origen.ruta}»`;
+          const ruta = c.origen.ruta;
+          base = [...n.hijos!].map(([k, h]) => entrada(unir(ruta, k), k, h, this.tamanos));
+        } else base = (this.busquedas.get(c.origen.canal) ?? []).map((e) => (e.es_dir ? { ...e, tamano: this.tamanos.get(e.ruta) ?? null } : e));
+        const vis = base.filter((e) => c.ocultos || !e.oculto);
+        return { entradas: ordenar(filtrar(vis, c), c), total: vis.length } satisfies Listado;
+      }
+      case 'calcular_tamanos':
+        (a.rutas as string[]).forEach((r, i) =>
+          setTimeout(() => {
+            const n = nodo(r);
+            if (!n) return;
+            this.tamanos.set(r, tamanoRec(n));
+            this.emitir('tamano-carpeta', { canal: a.canal, ruta: r, tamano: this.tamanos.get(r) });
+          }, 150 + i * 60),
+        );
+        return;
+      case 'buscar': {
+        const res: Entrada[] = [];
+        const q = String(a.texto).toLowerCase();
+        const rec = (ruta: string, n: Nodo) =>
+          n.hijos?.forEach((h, k) => {
+            const r = unir(ruta, k);
+            if (k.toLowerCase().includes(q)) res.push(entrada(r, k, h, this.tamanos));
+            rec(r, h);
+          });
+        rec(a.ruta, nodo(a.ruta) ?? raiz);
+        this.busquedas.set(a.canal, res);
+        setTimeout(() => this.emitir('busqueda', { canal: a.canal, encontrados: res.length, fin: true }), 120);
+        return;
+      }
+      case 'cancelar_busqueda': this.busquedas.delete(a.canal); return;
+      case 'cancelar_tamanos': return;
+      case 'unidades': return [{ nombre: 'Disco local (C:)', punto_montaje: 'C:\\', total: 5e11, libre: 2.1e11 }, { nombre: 'Datos (D:)', punto_montaje: 'D:\\', total: 1e12, libre: 9e11 }];
+      case 'accesos_rapidos': {
+        const h = 'C:\\Usuarios\\kevin';
+        return [['Inicio', '', 'home'], ['Escritorio', 'Escritorio', 'desktop'], ['Descargas', 'Descargas', 'download'], ['Documentos', 'Documentos', 'document'], ['Imágenes', 'Imágenes', 'image'], ['Música', 'Música', 'music'], ['Vídeos', 'Vídeos', 'video']]
+          .map(([nombre, sub, icono]) => ({ nombre, ruta: sub ? unir(h, sub) : h, icono }));
+      }
+      case 'carpeta_padre': { const p = partes(a.ruta); return p.length ? 'C:\\' + p.slice(0, -1).join(S) : null; }
+      case 'info': { const n = nodo(a.ruta); return n ? entrada(a.ruta, partes(a.ruta).pop() ?? 'C:', n, this.tamanos) : null; }
+      case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
+      case 'abrir': case 'nueva_ventana': return;
+      case 'copiar': case 'mover': {
+        const dest = nodo(a.destino);
+        for (const r of a.origenes as string[]) {
+          const p = partes(r), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S)), n = padre?.hijos?.get(nombre);
+          if (!n || !dest?.hijos) continue;
+          let final = nombre;
+          if (dest.hijos.has(final)) {
+            if (cmd === 'mover' && padre === dest) continue;
+            const [b, e] = nombre.includes('.') ? [nombre.slice(0, nombre.lastIndexOf('.')), nombre.slice(nombre.lastIndexOf('.'))] : [nombre, ''];
+            for (let i = 1; dest.hijos.has(final); i++) final = `${b} (copia${i > 1 ? ' ' + i : ''})${e}`;
+          }
+          dest.hijos.set(final, cmd === 'copiar' ? structuredClone(n) : n);
+          if (cmd === 'mover') padre!.hijos!.delete(nombre);
+        }
+        this.tamanos.clear();
+        return;
+      }
+      case 'renombrar': {
+        const p = partes(a.ruta), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S))!;
+        if (padre.hijos!.has(a.nuevo)) throw 'Ya existe un elemento con ese nombre';
+        padre.hijos!.set(a.nuevo, padre.hijos!.get(nombre)!); padre.hijos!.delete(nombre);
+        return;
+      }
+      case 'crear_carpeta': {
+        const d = nodo(a.dir)!;
+        if (d.hijos!.has(a.nombre)) throw 'Ya existe un elemento con ese nombre';
+        d.hijos!.set(a.nombre, carpeta({}));
+        return;
+      }
+      case 'eliminar':
+        for (const r of a.rutas as string[]) { const p = partes(r), n = p.pop()!; nodo('C:\\' + p.join(S))?.hijos?.delete(n); }
+        this.tamanos.clear();
+        return;
+    }
+    throw `Comando simulado desconocido: ${cmd}`;
+  }
+}
+
+export const simulacion = new Simulacion();
