@@ -78,6 +78,10 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | nucleo-matcher | puntuación difusa de nombres con posiciones para resaltar (D-016) | indexer |
 | tantivy | índice invertido para buscar dentro de archivos (D-017) | indexer |
 | pdf-extract | texto de PDF para el índice de contenido, aislado con `catch_unwind` (D-017) | indexer |
+| rusqlite (en core) | base local de etiquetas, colecciones, espacios y reglas (D-022) | core |
+| file-id | identificador estable de archivo (índice NTFS / inodo) para seguir archivos movidos (D-022) | core |
+| blake3 | hash rápido y seguro para confirmar duplicados (D-024) | core |
+| regex | buscar y reemplazar con expresiones en el renombrado masivo, con límite de tamaño (D-025) | core |
 | pulldown-cmark | Markdown a HTML para la vista previa, sin HTML crudo (D-019) | app |
 | syntect (sin oniguruma) | resaltado de sintaxis en Rust con el paquete de lenguajes de Sublime (D-019) | app |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
@@ -152,3 +156,32 @@ en disco. No hay una segunda implementación de la cuadrícula.
 una; el resto se suma. Así explorar el mapa (entrar, subir) no vuelve a leer el disco y la memoria no crece con el número de
 archivos. A la interfaz se manda una vista podada de dos niveles (máximo 150 y 60 elementos, «Otros» para lo menor al 0,05 %)
 y el diseño «squarified» se calcula en TypeScript. Enviar a la papelera desde el mapa usa la cola normal: se puede deshacer.
+
+## D-022 · Etiquetas y colecciones en SQLite con identificador estable (fase 4)
+
+Etiquetas y colecciones son la misma tabla (`marcas`) con distinta clase: un archivo puede estar en varias sin duplicarse.
+Se guarda la ruta y el identificador estable del archivo (`file-id`). La cola avisa de cada movimiento (mover, renombrar,
+deshacer, rehacer) y las rutas se actualizan en el momento, también las de todo lo que haya dentro de una carpeta movida.
+Si otro programa movió un archivo, al arrancar se busca su nombre en el índice y se confirma por el identificador. Los
+colores solo admiten `#rgb` o `#rrggbb` porque terminan en el CSS. Las colecciones se abren como carpeta virtual
+(`marca:<id>`) con el nuevo origen de listado `Rutas`.
+
+## D-023 · Reglas: simular antes de aplicar y solo por la cola (fase 4)
+
+Las rutas de una regla deben ser absolutas y sin `..`; el destino no puede ser la misma carpeta. Simular no toca nada. Al
+aplicar se vuelve a simular en Rust y solo se hace lo que el usuario confirmó y sigue cumpliendo la regla. Mover, copiar y
+papelera van por la cola normal: tienen progreso y se deshacen con Ctrl+Z. Una regla solo se puede marcar como automática
+después de verla simulada; las automáticas vigilan su carpeta (sin subcarpetas), esperan 3 s a que los archivos dejen de
+cambiar e ignoran descargas a medias (`.crdownload`, `.part`, `.tmp`).
+
+## D-024 · Duplicados en tres pasadas con BLAKE3 (fase 4)
+
+Tamaño → hash de los primeros 64 KB → hash completo, en paralelo y cancelable; solo se lee entero lo que coincide en todo lo
+anterior. Los enlaces duros no cuentan como duplicados. Antes de enviar a la papelera se vuelve a comprobar que cada copia
+sigue siendo idéntica a la que se conserva; si algo cambió, no se borra nada de ese grupo.
+
+## D-025 · Renombrado masivo en dos fases (fase 4)
+
+Primero todo pasa a nombres temporales y luego a los finales, así funcionan intercambios como a↔b. Si un paso falla se
+deshacen los anteriores. Rust vuelve a calcular los nombres al aplicar (no se fía de la vista previa) y rechaza el lote si hay
+nombres inválidos, repetidos o que chocan con archivos existentes. Todo queda como una sola acción de deshacer.

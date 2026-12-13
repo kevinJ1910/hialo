@@ -177,7 +177,7 @@ function Duplicados(props: { raiz: string; cerrar: () => void }) {
                             />
                           </label>
                           <span class="copia-ruta" title={c.ruta}>
-                            {padreDe(c.ruta)}
+                            {nombreDe(c.ruta)} <small>{padreDe(c.ruta)}</small>
                           </span>
                           <span class="copia-fecha">{fmtFecha(c.modificado)}</span>
                           <Show

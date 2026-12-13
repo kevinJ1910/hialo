@@ -22,6 +22,11 @@
 - **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio, ← y → para recorrer): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
 - **Galería** con miniaturas grandes generadas por Rust y guardadas en caché.
 - **Mapa de uso de disco** (Ctrl+Shift+M): treemap interactivo para ver qué ocupa más, entrar en carpetas y enviar a la papelera desde ahí.
+- **Etiquetas y colecciones**: un archivo puede tener varias etiquetas de color y estar en varias colecciones sin duplicarse; siguen al archivo aunque se mueva o se renombre.
+- **Espacios de trabajo**: guarda pestañas y paneles y vuelve a ellos con un clic.
+- **Reglas** (condición → acción) con simulación antes de aplicar y modo automático para carpetas como Descargas.
+- **Duplicados** por tamaño y BLAKE3, con revisión de qué copia conservar antes de enviar el resto a la papelera.
+- **Renombrado masivo** (F2 con varios elementos): plantillas, contador, buscar y reemplazar con expresiones regulares y vista previa.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento
