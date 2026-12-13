@@ -12,6 +12,7 @@ import { guardarAjustes } from './estado';
 import { deshacer, refrescarHistorial, rehacer } from './historial';
 import { iniciarLateral, marcarActivo } from './lateral';
 import { Panel } from './panel';
+import { abrirMapaUso, cerrarMapaUso, iniciarMapaUso, mapaAbierto, subirMapa } from './componentes/MapaUso';
 import { cerrarRapida, iniciarPrevia, moverRapida, pintarPrevia, rapidaAbierta, vistaRapida } from './previa';
 import { cerrarMenu } from './ui';
 import { $, debounce } from './util';
@@ -61,7 +62,7 @@ function enlazarBus(): void {
   bus.on('ajustes', (a) => {
     if (a.miniaturas !== previo.miniaturas) paneles().forEach((p) => p.repintar());
     if (a.ocultos !== previo.ocultos || a.tamanosCarpetas !== previo.tamanosCarpetas) paneles().forEach((p) => void p.recargar(false));
-    if (a.previa && !previo.previa) void pintarPrevia();
+    if (a.previa && !previo.previa) pintarPrevia(estado.activo, true);
     previo = { ...a };
   });
   // Cambios hechos fuera de Hialo (otra app, el Explorador…) en carpetas abiertas.
@@ -74,6 +75,13 @@ function atajos(): void {
   window.addEventListener('keydown', (e) => {
     const p = estado.activo;
     const c = e.ctrlKey || e.metaKey, k = e.key;
+    if (mapaAbierto()) {
+      if (k === 'Escape') cerrarMapaUso();
+      else if (k === 'Backspace') subirMapa();
+      // Deshacer un envío a la papelera hecho desde el mapa (luego ⟳ vuelve a analizar).
+      else if (c && k.toLowerCase() === 'z') void deshacer();
+      return;
+    }
     if (rapidaAbierta()) {
       e.preventDefault();
       if (k === 'Escape' || k === ' ') cerrarRapida();
@@ -89,6 +97,7 @@ function atajos(): void {
     // Atajos que funcionan aunque el foco esté en un campo de texto.
     const global: Record<string, () => void> = {
       k: () => abrirPaleta(),
+      m: () => void (e.shiftKey && abrirMapaUso(p.ruta)),
       p: () => void (e.shiftKey && abrirPaleta()),
       t: () => void p.nuevaPestana(),
       w: () => p.cerrarPestana(),
@@ -172,7 +181,10 @@ function acciones(): Accion[] {
     { nombre: 'Rehacer', icono: '↷', atajo: 'Ctrl+Y', ejecutar: () => void rehacer() },
     { nombre: 'Buscar en subcarpetas', icono: '⌕', atajo: 'Ctrl+F', ejecutar: () => p.enfocarBusqueda() },
     { nombre: 'Escribir una ruta', icono: '⌨', atajo: 'Ctrl+L', ejecutar: () => p.editarRuta() },
-    { nombre: p.tab.vista === 'lista' ? 'Ver como cuadrícula' : 'Ver como lista', icono: '▦', ejecutar: () => p.cambiarVista() },
+    { nombre: 'Ver como lista', icono: '☰', ejecutar: () => p.cambiarVista('lista') },
+    { nombre: 'Ver como cuadrícula', icono: '▦', ejecutar: () => p.cambiarVista('cuadricula') },
+    { nombre: 'Ver como galería', icono: '🖼', ejecutar: () => p.cambiarVista('galeria') },
+    { nombre: 'Mapa de uso de disco de esta carpeta', icono: '◩', atajo: 'Ctrl+Shift+M', ejecutar: () => void abrirMapaUso(p.ruta) },
     { nombre: 'Agrupar por tipo', icono: '▤', ejecutar: () => p.agruparPor('tipo') },
     { nombre: 'Agrupar por fecha', icono: '▤', ejecutar: () => p.agruparPor('fecha') },
     { nombre: 'Agrupar por tamaño', icono: '▤', ejecutar: () => p.agruparPor('tamano') },
@@ -195,6 +207,8 @@ async function arrancar(): Promise<void> {
   atajos();
   iniciarTareas($('#tareas'));
   iniciarPaleta($('#paleta'), acciones);
+  iniciarMapaUso($('#mapa'));
+  $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();
   void controlesVentana();
   void iniciarArrastreExterno();

@@ -1,5 +1,5 @@
 // Sistema de archivos simulado para desarrollar y probar la interfaz en un navegador, sin Tauri.
-import type { Consulta, Entrada, Listado, Tipo } from './tipos';
+import type { Consulta, Entrada, Listado, Tipo, VistaUso } from './tipos';
 
 const EXT_TIPO: Record<string, Tipo> = {
   png: 'imagen', jpg: 'imagen', jpeg: 'imagen', svg: 'imagen', mp4: 'video', mkv: 'video', mp3: 'audio', flac: 'audio',
@@ -30,7 +30,7 @@ const raiz = carpeta({
       Escritorio: carpeta({ 'presentación.pptx': archivo(4.2e6), 'notas.txt': archivo(1300, 0.2) }),
       Descargas: carpeta({
         'instalador.exe': archivo(8.6e7, 1), 'atardecer.png': archivo(8.1e5, 3), 'montaña.jpg': archivo(2.2e6, 12), 'informe.pdf': archivo(2.4e6, 40),
-        'video.mp4': archivo(4.4e8, 90), 'app.zip': archivo(7.7e7, 200), 'notas.txt': archivo(1200, 0.1), '.oculto': archivo(10),
+        'video.mp4': archivo(4.4e8, 90), 'app.zip': archivo(7.7e7, 200), 'notas.txt': archivo(1200, 0.1), '.oculto': archivo(10), 'LÉEME.md': archivo(2100, 2),
         Proyectos: carpeta({ hialo: carpeta({ 'main.rs': archivo(4000), 'Cargo.toml': archivo(500), src: carpeta({ 'lib.rs': archivo(9000) }) }), web: carpeta({ 'index.ts': archivo(2000) }) }),
         Música: carpeta({ 'canción.mp3': archivo(6.1e6), 'álbum.flac': archivo(3.4e7) }),
       }),
@@ -44,6 +44,23 @@ const raiz = carpeta({
 });
 
 const S = '\\';
+
+/** Árbol de uso de disco simulado (mismo podado que en Rust: 2 niveles, «Otros» bajo el 0,05 % de cada carpeta). */
+function vistaUso(ruta: string, nombre: string, n: Nodo, prof: number, nivel = 0): VistaUso {
+  const minimo = tamanoRec(n) * 0.0005, maximo = [150, 60, 20][Math.min(nivel, 2)];
+  const hijos: VistaUso[] = [];
+  if (n.dir && prof > 0) {
+    let otros = 0, k = 0;
+    const v = [...n.hijos!.entries()].map(([nom, h]) => [nom, h, tamanoRec(h)] as const).sort((a, b) => b[2] - a[2]);
+    for (const [nom, h, t] of v) {
+      if (t >= Math.max(minimo, 1) && hijos.length < maximo) hijos.push(vistaUso(unir(ruta, nom), nom, h, prof - 1, nivel + 1));
+      else (otros += t), k++;
+    }
+    if (otros) hijos.push({ nombre: `Otros (${k})`, ruta: '', tamano: otros, archivos: k, es_dir: false, agrupado: true, hijos: [] });
+  }
+  const cuenta = (x: Nodo): number => (x.dir ? [...x.hijos!.values()].reduce((s, h) => s + cuenta(h), 0) : 1);
+  return { nombre, ruta, tamano: tamanoRec(n), archivos: cuenta(n), es_dir: n.dir, agrupado: false, hijos };
+}
 const partes = (r: string) => r.replace(/^C:\\?/i, '').split(/[\\/]/).filter(Boolean);
 function nodo(r: string): Nodo | undefined {
   let n: Nodo | undefined = raiz;
@@ -161,6 +178,8 @@ class Simulacion {
     }
   }
 
+  usoRaiz = '';
+
   async invocar(cmd: string, a: Record<string, any>): Promise<unknown> {
     await new Promise((r) => setTimeout(r, 15));
     switch (cmd) {
@@ -215,6 +234,26 @@ class Simulacion {
       }
       case 'carpeta_padre': { const p = partes(a.ruta); return p.length ? 'C:\\' + p.slice(0, -1).join(S) : null; }
       case 'info': { const n = nodo(a.ruta); return n ? entrada(a.ruta, partes(a.ruta).pop() ?? 'C:', n, this.tamanos) : null; }
+      case 'previa': {
+        if (String(a.ruta).endsWith('.md'))
+          return { tipo: 'markdown', lenguaje: 'Markdown', truncado: false, html: '<h1>Hialo</h1><p>Explorador de archivos <strong>rápido</strong> hecho en Rust.</p><ul><li>Búsqueda instantánea</li><li>Vista previa</li></ul><pre><code>cargo run</code></pre>' };
+        if (/\.(rs|ts|json|toml)$/.test(a.ruta))
+          return { tipo: 'codigo', lenguaje: 'Rust', truncado: false, html: '<span class="s-source s-rust"><span class="s-storage s-type">fn</span> <span class="s-entity s-name s-function">main</span>() {\n    <span class="s-support s-macro">println!</span>(<span class="s-string">"hola"</span>); <span class="s-comment">// saludo</span>\n}\n</span>' };
+        return { tipo: 'texto', lenguaje: null, truncado: false, html: 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨' };
+      }
+      case 'analizar_uso': {
+        const n = nodo(a.ruta);
+        if (!n?.dir) throw new Error('No es una carpeta');
+        const total = tamanoRec(n);
+        for (let i = 1; i <= 4; i++) {
+          await new Promise((r) => setTimeout(r, 120));
+          a.avance?.({ bytes: (total * i) / 4, archivos: 600 * i });
+        }
+        this.usoRaiz = a.ruta;
+        return vistaUso(a.ruta, partes(a.ruta).pop() ?? 'C:', n, 2);
+      }
+      case 'vista_uso': { const n = nodo(a.ruta); if (!n) throw new Error('La carpeta no está en el análisis'); return vistaUso(a.ruta, partes(a.ruta).pop() ?? 'C:', n, 2); }
+      case 'quitar_de_uso': case 'cancelar_uso': return;
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
       case 'abrir': case 'nueva_ventana': case 'vigilar': return;
       case 'copiar': case 'mover': {

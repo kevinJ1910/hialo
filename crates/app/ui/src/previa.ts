@@ -1,91 +1,48 @@
-// Panel de vista previa (Alt+P) y vista rápida a pantalla completa (Espacio).
-import { api, urlArchivo, urlMiniatura } from './api';
+// Panel de vista previa (Alt+P). La vista rápida (Espacio) está en componentes/VistaRapida.tsx.
+import { montarContenido } from './componentes/Contenido';
+import { iniciarVistaRapida, vistaRapida } from './componentes/VistaRapida';
 import { bus, estado } from './estado';
 import type { Panel } from './panel';
-import type { Entrada } from './tipos';
-import { $, escapar, EXT_TEXTO, fmtFecha, fmtTam, icono, tieneMiniatura, tipoLegible } from './util';
+import { $, clasePrevia, el, escapar, fmtFecha, fmtTam, tipoLegible } from './util';
 
-let token = 0;
+export { cerrarRapida, moverRapida, rapidaAbierta, vistaRapida } from './componentes/VistaRapida';
 
-export async function pintarPrevia(p: Panel | null = estado.activo): Promise<void> {
+let desmontar: (() => void) | null = null;
+let ultima = '';
+
+export function pintarPrevia(p: Panel | null = estado.activo, forzar = false): void {
   if (!estado.ajustes.previa || !p) return;
-  const c = $('#previa-cont'), mio = ++token;
+  const c = $('#previa-cont');
   const sel = p.seleccionadas();
-  if (sel.length !== 1) {
-    const tot = sel.reduce((s, e) => s + (e.tamano ?? 0), 0);
+  const e = sel.length === 1 ? sel[0] : null;
+  const clave = e ? `${e.ruta}|${e.tamano}|${e.modificado}` : '';
+  // Sin cambios: no se vuelve a montar (un video o audio seguiría sonando).
+  if (clave && clave === ultima && !forzar) return;
+  ultima = clave;
+  desmontar?.();
+  desmontar = null;
+  if (!e) {
+    const tot = sel.reduce((s, x) => s + (x.tamano ?? 0), 0);
     c.innerHTML = `<div class="vacio-p">${sel.length ? `<div class="grande">📦</div>${sel.length} elementos<br><small>${fmtTam(tot)}</small>` : 'Selecciona un archivo para ver su vista previa'}</div>`;
     return;
   }
-  const e = sel[0];
-  const datos = `<h4>${escapar(e.nombre)}</h4><dl>
+  c.innerHTML = `<div class="p-cont"></div><h4>${escapar(e.nombre)}</h4><dl>
     <dt>Tipo</dt><dd>${escapar(tipoLegible(e))}</dd>
     <dt>Tamaño</dt><dd>${e.tamano == null ? 'Calculando…' : fmtTam(e.tamano)}</dd>
     <dt>Modificado</dt><dd>${fmtFecha(e.modificado)}</dd>
     <dt>Ubicación</dt><dd class="ubic">${escapar(e.ruta)}</dd><dd id="p-dim" class="dim"></dd></dl>`;
-  if (tieneMiniatura(e)) {
-    c.innerHTML = `<img id="p-img" alt="" title="Vista rápida (Espacio)">${datos}`;
-    const img = $<HTMLImageElement>('#p-img');
-    // Primero la miniatura (instantánea) y luego la imagen completa.
-    img.src = urlMiniatura(e);
-    const full = new Image();
-    full.onload = () => {
-      if (mio !== token) return;
-      img.src = full.src;
-      $('#p-dim').textContent = `${full.naturalWidth} × ${full.naturalHeight} px`;
-    };
-    full.src = urlArchivo(e.ruta);
-    img.onclick = () => vistaRapida(p, e.ruta);
-  } else if (EXT_TEXTO.has(e.extension) && (e.tamano ?? 0) > 0) {
-    c.innerHTML = `<div class="grande">${icono(e)}</div>${datos}<pre>Cargando…</pre>`;
-    try {
-      const t = await api.leerTexto(e.ruta);
-      if (mio === token) $('pre', c).textContent = t + ((e.tamano ?? 0) > 65536 ? '\n…' : '');
-    } catch (x) {
-      if (mio === token) $('pre', c).textContent = String(x);
-    }
-  } else c.innerHTML = `<div class="grande">${icono(e)}</div>${datos}`;
-}
-
-let rapida: { panel: Panel; imgs: Entrada[]; i: number } | null = null;
-export const rapidaAbierta = (): boolean => !!rapida;
-
-export function vistaRapida(panel: Panel, ruta: string): void {
-  const imgs = panel.entradas.filter(tieneMiniatura);
-  const i = imgs.findIndex((e) => e.ruta === ruta);
-  if (i < 0) return;
-  rapida = { panel, imgs, i };
-  mostrar();
-  $('#rapida').classList.remove('oculto');
-}
-
-function mostrar(): void {
-  if (!rapida) return;
-  const { imgs, i, panel } = rapida, e = imgs[i], img = $<HTMLImageElement>('#rapida-img');
-  img.classList.remove('zoom');
-  void img.offsetWidth;
-  img.classList.add('zoom');
-  img.src = urlMiniatura(e);
-  const full = new Image();
-  full.onload = () => rapida?.imgs[rapida.i] === e && (img.src = full.src);
-  full.src = urlArchivo(e.ruta);
-  $('#rapida-pie').textContent = `${e.nombre} · ${i + 1} de ${imgs.length}`;
-  panel.seleccionar([e.ruta], e.ruta);
-}
-
-export function moverRapida(d: number): void {
-  if (!rapida) return;
-  rapida.i = (rapida.i + d + rapida.imgs.length) % rapida.imgs.length;
-  mostrar();
-}
-export function cerrarRapida(): void {
-  rapida = null;
-  $('#rapida').classList.add('oculto');
+  const cont = $('.p-cont', c);
+  desmontar = montarContenido(cont, e, (t) => ($('#p-dim').textContent = t));
+  if (clasePrevia(e) !== 'ninguna' && !e.es_dir) {
+    const b = el('button', 'p-ampliar', '⤢');
+    b.title = 'Vista rápida (Espacio)';
+    b.onclick = () => vistaRapida(p, e.ruta);
+    cont.append(b);
+  }
 }
 
 export function iniciarPrevia(): void {
-  bus.on('seleccion', (p) => p === estado.activo && void pintarPrevia(p));
-  bus.on('activo', (p) => void pintarPrevia(p));
-  $('#rapida').onclick = (e) => (e.target as HTMLElement).id === 'rapida' && cerrarRapida();
-  $('#rapida-ant').onclick = () => moverRapida(-1);
-  $('#rapida-sig').onclick = () => moverRapida(1);
+  bus.on('seleccion', (p) => p === estado.activo && pintarPrevia(p));
+  bus.on('activo', (p) => pintarPrevia(p));
+  iniciarVistaRapida($('#rapida'));
 }

@@ -6,6 +6,8 @@ import { el } from './util';
 const MARGEN = 6;
 const CELDA_MIN = 124;
 const CELDA_ALTO = 148;
+const GALERIA_MIN = 190;
+const GALERIA_ALTO = 196;
 
 /** Grupo de elementos consecutivos con un título (agrupar por tipo, fecha o tamaño). */
 export interface Grupo {
@@ -57,7 +59,8 @@ export class ListaVirtual {
     }
     this.cabeceras.forEach((n) => n.remove());
     this.cabeceras.clear();
-    this.cont.classList.toggle('cuadricula', vista === 'cuadricula');
+    this.cont.classList.toggle('cuadricula', vista !== 'lista');
+    this.cont.classList.toggle('galeria', vista === 'galeria');
     this.cont.classList.toggle('lista', vista === 'lista');
     if (animar) this.animarHasta = performance.now() + 350;
     this.pintar();
@@ -86,8 +89,9 @@ export class ListaVirtual {
       this.altoFila = parseFloat(getComputedStyle(this.cont).getPropertyValue('--fila')) || 34;
       return { alto: this.altoFila, ancho };
     }
-    this.cols = Math.max(1, Math.floor(ancho / CELDA_MIN));
-    return { alto: CELDA_ALTO, ancho: ancho / this.cols };
+    const [min, alto] = this.vista === 'galeria' ? [GALERIA_MIN, GALERIA_ALTO] : [CELDA_MIN, CELDA_ALTO];
+    this.cols = Math.max(1, Math.floor(ancho / min));
+    return { alto, ancho: ancho / this.cols };
   }
 
   /** Calcula en qué fila visual empieza cada grupo. Devuelve el total de filas. */
@@ -160,7 +164,7 @@ export class ListaVirtual {
         }
         n.dataset.i = String(i);
         n.style.transform = `translate(${col * ancho}px, ${fila * alto}px)`;
-        if (this.vista === 'cuadricula') n.style.width = `${ancho}px`;
+        if (this.vista !== 'lista') n.style.width = `${ancho}px`;
       }
     });
     for (const [ruta, n] of this.vivos) {

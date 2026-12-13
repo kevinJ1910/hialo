@@ -1,6 +1,7 @@
 // Un panel del explorador: pestañas propias, barra de navegación, filtros y lista de archivos.
 // Puede haber varios paneles en la ventana (vista dividida).
 import { api, urlMiniatura } from './api';
+import { abrirMapaUso } from './componentes/MapaUso';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
 import { activar, anotarReciente, bus, estado, fijar } from './estado';
 import { abrirFiltros } from './filtros';
@@ -8,8 +9,12 @@ import { deshacer, historial, rehacer } from './historial';
 import { ListaVirtual, type Grupo } from './lista';
 import { agrupar, type Agrupar } from './grupos';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
-import { filtroVacio, type Entrada, type Filtro, type Listado, type Orden, type Pestana } from './tipos';
+import { filtroVacio, type Entrada, type Filtro, type Listado, type Orden, type Pestana, type Vista } from './tipos';
 import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
+
+const SIGUIENTE_VISTA: Record<Vista, Vista> = { lista: 'cuadricula', cuadricula: 'galeria', galeria: 'lista' };
+const ICONO_VISTA: Record<Vista, string> = { lista: '☰', cuadricula: '▦', galeria: '🖼' };
+const NOMBRE_VISTA: Record<Vista, string> = { lista: 'lista', cuadricula: 'cuadrícula', galeria: 'galería' };
 
 export function nuevaPestana(ruta: string): Pestana {
   return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', agrupar: 'nada', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
@@ -368,16 +373,19 @@ export class Panel {
     void this.consultar();
   }
 
-  cambiarVista(): void {
-    this.tab.vista = this.tab.vista === 'lista' ? 'cuadricula' : 'lista';
+  /** Sin argumento pasa a la siguiente: lista → cuadrícula → galería. */
+  cambiarVista(vista?: Vista): void {
+    this.tab.vista = vista ?? SIGUIENTE_VISTA[this.tab.vista];
     this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: estado.ajustes.anim, grupos: this.grupos });
     this.pintarCabecera();
   }
 
   private pintarCabecera(): void {
     const t = this.tab;
-    this.$('.cabecera').classList.toggle('oculto', t.vista === 'cuadricula');
-    this.$('.a-vista').textContent = t.vista === 'lista' ? '▦' : '☰';
+    this.$('.cabecera').classList.toggle('oculto', t.vista !== 'lista');
+    const b = this.$('.a-vista');
+    b.textContent = ICONO_VISTA[SIGUIENTE_VISTA[t.vista]];
+    b.title = `Ver como ${NOMBRE_VISTA[SIGUIENTE_VISTA[t.vista]]}`;
     $$('.cabecera span', this.el).forEach((s) => {
       s.classList.toggle('orden', s.dataset.k === t.orden);
       s.dataset.dir = t.asc ? '↑' : '↓';
@@ -426,7 +434,8 @@ export class Panel {
   private crearFila(e: Entrada): HTMLElement {
     const n = el('div', 'fila');
     n.dataset.r = e.ruta;
-    const mini = estado.ajustes.miniaturas && tieneMiniatura(e);
+    // En la galería siempre hay miniaturas; en las otras vistas según los ajustes.
+    const mini = (estado.ajustes.miniaturas || this.tab.vista === 'galeria') && tieneMiniatura(e);
     n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${resaltar(e)}</span>${e.fragmento ? `<span class="frag">${resaltarFragmento(e.fragmento)}</span>` : ''}</div>
       <div class="col-m">${fmtFecha(e.modificado)}</div><div class="col-ti">${escapar(tipoLegible(e))}</div><div class="col-t"></div>`;
     const img = n.querySelector('img');
@@ -644,6 +653,7 @@ export class Panel {
     if (dirs.length) {
       items.push({ texto: 'Abrir en nueva pestaña', icono: '⧉', accion: () => dirs.forEach((d) => void this.nuevaPestana(d.ruta, false)) });
       items.push({ texto: 'Abrir en vista dividida', icono: '◫', accion: () => bus.emit('dividir', { panel: this, ruta: dirs[0].ruta }) });
+      items.push({ texto: 'Mapa de uso de disco', icono: '◩', accion: () => void abrirMapaUso(dirs[0].ruta) });
       items.push({ texto: 'Abrir en ventana nueva', icono: '⧠', accion: () => dirs.forEach((d) => void api.nuevaVentana(d.ruta)) });
       items.push({ texto: 'Fijar en el lateral', icono: '📌', accion: () => fijar(dirs.map((d) => d.ruta)) });
     }
@@ -667,9 +677,12 @@ export class Panel {
       { texto: 'Nueva carpeta', icono: '＋', atajo: 'Ctrl+Shift+N', accion: () => void this.nuevaCarpeta() },
       { texto: 'Pegar', icono: '📋', atajo: 'Ctrl+V', accion: () => this.pegar() },
       '-',
-      { texto: this.tab.vista === 'lista' ? 'Ver como cuadrícula' : 'Ver como lista', icono: '▦', accion: () => this.cambiarVista() },
+      ...(['lista', 'cuadricula', 'galeria'] as Vista[])
+        .filter((v) => v !== this.tab.vista)
+        .map((v) => ({ texto: `Ver como ${NOMBRE_VISTA[v]}`, icono: ICONO_VISTA[v], accion: () => this.cambiarVista(v) })),
       { texto: 'Filtrar y ordenar…', icono: '⚲', accion: () => abrirFiltros(this, this.$('.a-filtros')) },
       { texto: 'Fijar esta carpeta en el lateral', icono: '📌', accion: () => fijar([this.ruta]) },
+      { texto: 'Mapa de uso de disco', icono: '◩', atajo: 'Ctrl+Shift+M', accion: () => void abrirMapaUso(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
     ]);
   }

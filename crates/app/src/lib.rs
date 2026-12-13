@@ -4,19 +4,21 @@
 //! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
 mod miniaturas;
+mod previa;
 mod registro;
 
 use hialo_core::cola::{Cola, EstadoTarea, Trabajo};
 use hialo_core::config::{Config, Rutas};
 use hialo_core::historial::{Accion, Resumen};
 use hialo_core::listado::{self, Consulta, Listado};
-use hialo_core::{modelo, operaciones, tamanos};
+use hialo_core::{modelo, operaciones, tamanos, uso};
 use hialo_indexer::busqueda;
 use hialo_indexer::servicio::{EstadoIndice, Servicio};
 use hialo_indexer::vigilancia::Vigilante;
 use hialo_platform::{Acceso, Nativo, Sistema, Unidad};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
@@ -67,6 +69,98 @@ async fn consultar(consulta: Consulta, adelanto: tauri::ipc::Channel<Listado>) -
         r.map_err(texto)
     })
     .await
+}
+
+#[tauri::command]
+async fn previa(ruta: String) -> Res<previa::Previa> {
+    bloqueante(move || previa::generar(Path::new(&ruta))).await
+}
+
+/// Último análisis de uso de disco: se explora sin volver a leer el disco.
+#[derive(Default)]
+struct EstadoUso {
+    arbol: Mutex<Option<(PathBuf, uso::Nodo)>>,
+    cancelar: Mutex<Arc<AtomicBool>>,
+}
+
+#[derive(Serialize, Clone)]
+struct AvanceUso {
+    bytes: u64,
+    archivos: u64,
+}
+
+/// Profundidad y fracción mínima de la vista que se manda a la interfaz.
+const USO_PROFUNDIDAD: u32 = 2;
+const USO_MINIMO: f64 = 0.0005;
+
+#[tauri::command]
+/// Analiza `ruta` en segundo plano informando del avance por `avance`; cancela un análisis anterior.
+async fn analizar_uso(estado: State<'_, EstadoUso>, ruta: String, avance: tauri::ipc::Channel<AvanceUso>) -> Res<Option<uso::Vista>> {
+    let cancelar = Arc::new(AtomicBool::new(false));
+    if let Ok(mut c) = estado.cancelar.lock() {
+        c.store(true, Ordering::Relaxed);
+        *c = cancelar.clone();
+    }
+    let raiz = PathBuf::from(&ruta);
+    if !raiz.is_dir() {
+        return Err(format!("No es una carpeta: {ruta}"));
+    }
+    let r = raiz.clone();
+    let nodo = tauri::async_runtime::spawn_blocking(move || {
+        let progreso = Arc::new(uso::Progreso::default());
+        let fin = Arc::new(AtomicBool::new(false));
+        let (p, f) = (progreso.clone(), fin.clone());
+        // Informa del avance cuatro veces por segundo mientras dura el recorrido.
+        let informe = std::thread::spawn(move || {
+            while !f.load(Ordering::Relaxed) {
+                let _ = avance.send(AvanceUso { bytes: p.bytes.load(Ordering::Relaxed), archivos: p.archivos.load(Ordering::Relaxed) });
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        });
+        let inicio = std::time::Instant::now();
+        let n = uso::analizar(&r, &cancelar, &progreso);
+        fin.store(true, Ordering::Relaxed);
+        let _ = informe.join();
+        tracing::debug!(ms = inicio.elapsed().as_millis() as u64, archivos = progreso.archivos.load(Ordering::Relaxed), "uso de disco");
+        n
+    })
+    .await
+    .map_err(texto)?;
+    let Some(nodo) = nodo else { return Ok(None) };
+    let vista = nodo.vista(&raiz, USO_PROFUNDIDAD, USO_MINIMO);
+    if let Ok(mut a) = estado.arbol.lock() {
+        *a = Some((raiz, nodo));
+    }
+    Ok(Some(vista))
+}
+
+#[tauri::command]
+/// Parte del último análisis a partir de `ruta` (para entrar en una carpeta del mapa).
+fn vista_uso(estado: State<'_, EstadoUso>, ruta: String) -> Res<uso::Vista> {
+    let a = estado.arbol.lock().map_err(texto)?;
+    let (raiz, nodo) = a.as_ref().ok_or("No hay ningún análisis")?;
+    let ruta = PathBuf::from(ruta);
+    let n = nodo.buscar(raiz, &ruta).ok_or("La carpeta no está en el análisis")?;
+    Ok(n.vista(&ruta, USO_PROFUNDIDAD, USO_MINIMO))
+}
+
+#[tauri::command]
+/// Descuenta del análisis elementos enviados a la papelera desde el mapa.
+fn quitar_de_uso(estado: State<'_, EstadoUso>, rutas: Vec<String>) {
+    if let Ok(mut a) = estado.arbol.lock() {
+        if let Some((raiz, nodo)) = a.as_mut() {
+            for r in &rutas {
+                nodo.quitar(raiz, Path::new(r));
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn cancelar_uso(estado: State<'_, EstadoUso>) {
+    if let Ok(c) = estado.cancelar.lock() {
+        c.store(true, Ordering::Relaxed);
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -353,6 +447,7 @@ pub fn run() {
 
     let resultado = tauri::Builder::default()
         .manage(Estado { rutas, config: Mutex::new(config) })
+        .manage(EstadoUso::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
@@ -447,6 +542,11 @@ pub fn run() {
             crear_carpeta,
             eliminar,
             leer_texto,
+            previa,
+            analizar_uso,
+            vista_uso,
+            quitar_de_uso,
+            cancelar_uso,
             nueva_ventana,
             leer_config,
             guardar_config,

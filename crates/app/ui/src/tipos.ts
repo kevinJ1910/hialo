@@ -76,7 +76,7 @@ export interface ProgresoBusqueda {
   fin: boolean;
 }
 
-export type Vista = 'lista' | 'cuadricula';
+export type Vista = 'lista' | 'cuadricula' | 'galeria';
 
 /** Estado propio de cada pestaña. */
 export interface Pestana {
@@ -152,4 +152,28 @@ export interface EstadoIndice {
   contenido: number;
   indexando_contenido: boolean;
   raices: string[];
+}
+
+/** Vista previa de un documento generada en Rust (HTML ya saneado). */
+export interface Previa {
+  tipo: 'markdown' | 'codigo' | 'texto';
+  html: string;
+  lenguaje: string | null;
+  truncado: boolean;
+}
+
+/** Nodo del mapa de uso de disco (ya podado por Rust). */
+export interface VistaUso {
+  nombre: string;
+  ruta: string;
+  tamano: number;
+  archivos: number;
+  es_dir: boolean;
+  /** «Otros (n)»: suma de elementos pequeños; no se puede abrir. */
+  agrupado: boolean;
+  hijos: VistaUso[];
+}
+export interface AvanceUso {
+  bytes: number;
+  archivos: number;
 }

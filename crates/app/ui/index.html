@@ -12,6 +12,7 @@
       <div class="marca" data-tauri-drag-region><img src="/icono.svg" alt="">Hialo</div>
       <div class="herramientas">
         <button id="b-dividir" class="icono-t" title="Dividir vista (Ctrl+\)">◫</button>
+        <button id="b-mapa" class="icono-t" title="Mapa de uso de disco (Ctrl+Shift+M)">◩</button>
         <button id="b-previa" class="icono-t" title="Panel de vista previa (Alt+P)">◧</button>
         <button id="b-ajustes" class="icono-t" title="Personalización">⚙</button>
       </div>
@@ -69,11 +70,8 @@
   <div id="tareas"></div>
   <div id="paleta"></div>
   <div id="aviso" class="aviso oculto"></div>
-  <div id="rapida" class="rapida oculto">
-    <button class="rapida-nav" id="rapida-ant" title="Anterior (←)">‹</button>
-    <figure><img id="rapida-img" alt=""><figcaption id="rapida-pie"></figcaption></figure>
-    <button class="rapida-nav" id="rapida-sig" title="Siguiente (→)">›</button>
-  </div>
+  <div id="rapida"></div>
+  <div id="mapa"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

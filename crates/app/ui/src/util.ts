@@ -62,6 +62,21 @@ const IMG_MINIATURA = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico'
 export const tieneMiniatura = (e: Entrada): boolean => !e.es_dir && (IMG_MINIATURA.has(e.extension) || e.extension === 'svg');
 export const EXT_TEXTO = new Set(['txt', 'md', 'log', 'json', 'csv', 'xml', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'rs', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'c', 'h', 'cpp', 'cs', 'go', 'html', 'css', 'sh', 'ps1', 'bat', 'sql', 'vue', 'kt']);
 
+export const EXT_AUDIO = new Set(['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus', 'weba']);
+export const EXT_VIDEO = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv']);
+
+export type ClasePrevia = 'imagen' | 'pdf' | 'audio' | 'video' | 'documento' | 'ninguna';
+/** Qué vista previa admite un archivo. */
+export function clasePrevia(e: Entrada): ClasePrevia {
+  if (e.es_dir) return 'ninguna';
+  if (tieneMiniatura(e)) return 'imagen';
+  if (e.extension === 'pdf') return 'pdf';
+  if (EXT_AUDIO.has(e.extension)) return 'audio';
+  if (EXT_VIDEO.has(e.extension)) return 'video';
+  if (EXT_TEXTO.has(e.extension) || e.extension === 'markdown') return 'documento';
+  return 'ninguna';
+}
+
 let contador = 0;
 export const nuevoId = (prefijo = 'p'): string => `${prefijo}${Date.now().toString(36)}${(contador++).toString(36)}`;
 

@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { Acceso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
+import type { Acceso, AvanceUso, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { simulacion } from './mock';
@@ -43,6 +43,18 @@ export const api = {
   reanudarTarea: (id: number) => llamar<void>('reanudar_tarea', { id }),
   cancelarTarea: (id: number) => llamar<void>('cancelar_tarea', { id }),
   leerTexto: (ruta: string) => llamar<string>('leer_texto', { ruta }),
+  /** Markdown o código convertidos en Rust a HTML seguro. */
+  previa: (ruta: string) => llamar<Previa>('previa', { ruta }),
+  /** Analiza el uso de disco de `ruta`; `null` si se canceló. */
+  analizarUso: (ruta: string, avance: (a: AvanceUso) => void) => {
+    if (!nativo) return llamar<VistaUso | null>('analizar_uso', { ruta, avance });
+    const canal = new tauri.Channel<AvanceUso>();
+    canal.onmessage = avance;
+    return llamar<VistaUso | null>('analizar_uso', { ruta, avance: canal });
+  },
+  vistaUso: (ruta: string) => llamar<VistaUso>('vista_uso', { ruta }),
+  quitarDeUso: (rutas: string[]) => llamar<void>('quitar_de_uso', { rutas }),
+  cancelarUso: () => llamar<void>('cancelar_uso'),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
   /** Pide a Rust que avise (evento `disco`) cuando cambie la carpeta que muestra un panel. */
   vigilar: (canal: string, ruta: string | null) => llamar<void>('vigilar', { canal, ruta }),

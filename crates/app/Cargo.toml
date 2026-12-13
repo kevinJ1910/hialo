@@ -26,6 +26,8 @@ tracing-subscriber.workspace = true
 rayon.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 percent-encoding = "2"
+pulldown-cmark.workspace = true
+syntect.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
