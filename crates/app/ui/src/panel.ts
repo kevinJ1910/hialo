@@ -4,6 +4,7 @@ import { api, urlMiniatura } from './api';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
 import { activar, bus, estado, fijar } from './estado';
 import { abrirFiltros } from './filtros';
+import { deshacer, historial, rehacer } from './historial';
 import { ListaVirtual } from './lista';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
 import { filtroVacio, type Entrada, type Filtro, type Orden, type Pestana } from './tipos';
@@ -459,6 +460,7 @@ export class Panel {
       aviso(String(e), true);
     }
     bus.emit('cambios', afectadas);
+    bus.emit('historial', null);
   }
 
   copiar(cortar: boolean): void {
@@ -468,24 +470,28 @@ export class Panel {
     aviso(cortar ? 'Cortado: pega con Ctrl+V' : 'Copiado: pega con Ctrl+V');
   }
 
+  /** Lanza una operación en segundo plano; el panel de tareas avisa y refresca al terminar. */
+  private enCola(fn: () => Promise<number>): Promise<void> {
+    return fn().then(
+      () => undefined,
+      (e) => aviso(String(e), true),
+    );
+  }
+
   pegar(destino = this.ruta): void {
     const p = estado.portapapeles;
     if (!p || this.tab.busqueda) return;
-    const n = p.rutas.length;
-    void this.operar(
-      async () => {
-        await (p.cortar ? api.mover(p.rutas, destino) : api.copiar(p.rutas, destino));
-        if (p.cortar) estado.portapapeles = null;
-      },
-      `${n} elemento${n === 1 ? '' : 's'} ${p.cortar ? 'movido' : 'copiado'}${n === 1 ? '' : 's'}`,
-      [destino, ...p.rutas.map(padreDe)],
-    );
+    void this.enCola(() => (p.cortar ? api.mover(p.rutas, destino) : api.copiar(p.rutas, destino)));
+    if (p.cortar) {
+      estado.portapapeles = null;
+      bus.emit('portapapeles', null);
+    }
   }
 
   eliminar(): void {
     const rutas = this.seleccion();
     if (!rutas.length) return;
-    void this.operar(() => api.eliminar(rutas), `${rutas.length === 1 ? nombreDe(rutas[0]) : rutas.length + ' elementos'} a la papelera`, rutas.map(padreDe));
+    void this.enCola(() => api.eliminar(rutas));
   }
 
   async nuevaCarpeta(): Promise<void> {
@@ -539,12 +545,7 @@ export class Panel {
 
   /** Mueve o copia rutas a un destino (arrastrar y soltar, también desde otras apps). */
   soltar(rutas: string[], destino: string, copiar: boolean): Promise<void> {
-    const n = rutas.length;
-    return this.operar(
-      () => (copiar ? api.copiar(rutas, destino) : api.mover(rutas, destino)),
-      `${n} elemento${n === 1 ? '' : 's'} ${copiar ? 'copiado' : 'movido'}${n === 1 ? '' : 's'} a ${nombreDe(destino)}`,
-      [destino, ...rutas.map(padreDe)],
-    );
+    return this.enCola(() => (copiar ? api.copiar(rutas, destino) : api.mover(rutas, destino)));
   }
 
   /** Otra operación cambió carpetas: recargar si esta pestaña muestra alguna. */
@@ -579,7 +580,14 @@ export class Panel {
   }
 
   menuFondo(x: number, y: number): void {
+    const h = historial();
+    const deshacerItems: ItemMenu[] = [
+      ...(h.deshacer ? [{ texto: `Deshacer ${h.deshacer}`, icono: '↶', atajo: 'Ctrl+Z', accion: () => void deshacer() }] : []),
+      ...(h.rehacer ? [{ texto: `Rehacer ${h.rehacer}`, icono: '↷', atajo: 'Ctrl+Y', accion: () => void rehacer() }] : []),
+    ];
     menu(x, y, [
+      ...deshacerItems,
+      ...(deshacerItems.length ? (['-'] as ItemMenu[]) : []),
       { texto: 'Nueva carpeta', icono: '＋', atajo: 'Ctrl+Shift+N', accion: () => void this.nuevaCarpeta() },
       { texto: 'Pegar', icono: '📋', atajo: 'Ctrl+V', accion: () => this.pegar() },
       '-',

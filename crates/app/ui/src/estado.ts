@@ -50,6 +50,8 @@ export const bus = new Bus<{
   portapapeles: null;
   /** Una operación cambió estas carpetas: los paneles que las muestran deben recargarse. */
   cambios: string[];
+  /** Cambió el historial de deshacer/rehacer. */
+  historial: null;
   /** Cambiaron pestañas o paneles: guardar la disposición. */
   disposicion: null;
   cerrarPanel: Panel;

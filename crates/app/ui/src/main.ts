@@ -6,6 +6,8 @@ import { iniciarAjustes } from './ajustes';
 import { dividir, guardar, iniciar, paneles, pintar, quitar, restaurar } from './disposicion';
 import { activar, bus, estado } from './estado';
 import { cerrarFiltros } from './filtros';
+import { iniciarTareas } from './componentes/Tareas';
+import { deshacer, refrescarHistorial, rehacer } from './historial';
 import { iniciarLateral, marcarActivo } from './lateral';
 import { Panel } from './panel';
 import { cerrarRapida, iniciarPrevia, moverRapida, pintarPrevia, rapidaAbierta, vistaRapida } from './previa';
@@ -114,6 +116,8 @@ function atajos(): void {
     if (e.altKey && k === 'ArrowLeft') return p.atras();
     if (e.altKey && k === 'ArrowRight') return p.adelante();
     if ((e.altKey && k === 'ArrowUp') || k === 'Backspace') return void p.arriba();
+    if (c && !e.shiftKey && k.toLowerCase() === 'z') return void deshacer();
+    if (c && (k.toLowerCase() === 'y' || (e.shiftKey && k.toLowerCase() === 'z'))) return void rehacer();
     if (k === 'F2') return p.renombrar();
     if (k === 'Delete') return p.eliminar();
     if (c && k.toLowerCase() === 'c') return p.copiar(false);
@@ -149,6 +153,8 @@ async function arrancar(): Promise<void> {
   iniciarPrevia();
   enlazarBus();
   atajos();
+  iniciarTareas($('#tareas'));
+  void refrescarHistorial();
   void controlesVentana();
   void iniciarArrastreExterno();
   $('#b-dividir').onclick = () => dividirActivo('derecha');

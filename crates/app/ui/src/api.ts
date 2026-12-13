@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { Acceso, Consulta, Entrada, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
+import type { Acceso, Consulta, Deshecho, Entrada, EstadoTarea, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { simulacion } from './mock';
@@ -21,16 +21,23 @@ export const api = {
   info: (ruta: string) => llamar<Entrada | null>('info', { ruta }),
   carpetaPadre: (ruta: string) => llamar<string | null>('carpeta_padre', { ruta }),
   abrir: (ruta: string) => llamar<void>('abrir', { ruta }),
-  copiar: (origenes: string[], destino: string) => llamar<void>('copiar', { origenes, destino }),
-  mover: (origenes: string[], destino: string) => llamar<void>('mover', { origenes, destino }),
+  /** Copiar, mover y eliminar corren en segundo plano: devuelven el id de la tarea. */
+  copiar: (origenes: string[], destino: string) => llamar<number>('copiar', { origenes, destino }),
+  mover: (origenes: string[], destino: string) => llamar<number>('mover', { origenes, destino }),
   renombrar: (ruta: string, nuevo: string) => llamar<string>('renombrar', { ruta, nuevo }),
   crearCarpeta: (dir: string, nombre: string) => llamar<string>('crear_carpeta', { dir, nombre }),
-  eliminar: (rutas: string[]) => llamar<void>('eliminar', { rutas }),
+  eliminar: (rutas: string[]) => llamar<number>('eliminar', { rutas }),
+  deshacer: () => llamar<Deshecho>('deshacer'),
+  rehacer: () => llamar<Deshecho>('rehacer'),
+  historial: () => llamar<Historial>('historial'),
+  pausarTarea: (id: number) => llamar<void>('pausar_tarea', { id }),
+  reanudarTarea: (id: number) => llamar<void>('reanudar_tarea', { id }),
+  cancelarTarea: (id: number) => llamar<void>('cancelar_tarea', { id }),
   leerTexto: (ruta: string) => llamar<string>('leer_texto', { ruta }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
 };
 
-type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda };
+type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea };
 
 export function escuchar<K extends keyof Eventos>(evento: K, fn: (d: Eventos[K]) => void): void {
   if (nativo) void listen<Eventos[K]>(evento, (e) => fn(e.payload));

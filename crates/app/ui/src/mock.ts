@@ -89,6 +89,35 @@ class Simulacion {
   private tamanos = new Map<string, number>();
   private busquedas = new Map<string, Entrada[]>();
   private imagenes = new Map<string, string>();
+  // Historial simulado: fotos completas del árbol antes y después de cada operación.
+  private hecho: { desc: string; carpetas: string[]; antes: Map<string, Nodo>; despues: Map<string, Nodo> }[] = [];
+  private deshecho: typeof this.hecho = [];
+  private idTarea = 1;
+
+  private anotar(desc: string, carpetas: string[], fn: () => void): void {
+    const antes = structuredClone(raiz.hijos!);
+    fn();
+    this.hecho.push({ desc, carpetas, antes, despues: structuredClone(raiz.hijos!) });
+    this.deshecho = [];
+    this.tamanos.clear();
+  }
+
+  /** Simula una tarea en segundo plano con progreso. */
+  private tarea(tipo: 'copiar' | 'mover' | 'eliminar', n: number, carpetas: string[], fn: () => void): number {
+    const id = this.idTarea++;
+    const base = { id, tipo, elementos: n, error: null, carpetas: [] as string[] };
+    const total = 3e8;
+    this.emitir('tarea', { ...base, fase: 'en_curso', avance: { hechos: 0, total, actual: '' } });
+    let paso = 0;
+    const t = setInterval(() => {
+      paso++;
+      if (paso < 4) return this.emitir('tarea', { ...base, fase: 'en_curso', avance: { hechos: (total * paso) / 4, total, actual: '' } });
+      clearInterval(t);
+      fn();
+      this.emitir('tarea', { ...base, fase: 'terminada', avance: { hechos: total, total, actual: '' }, carpetas });
+    }, 180);
+    return id;
+  }
 
   escuchar(ev: string, fn: (d: unknown) => void) {
     this.oyentes.set(ev, [...(this.oyentes.get(ev) ?? []), fn]);
@@ -112,6 +141,22 @@ class Simulacion {
     u = c.toDataURL('image/jpeg', 0.8);
     this.imagenes.set(ruta, u);
     return u;
+  }
+
+  private copiarOMover(cmd: string, a: Record<string, any>): void {
+    const dest = nodo(a.destino);
+    for (const r of a.origenes as string[]) {
+      const p = partes(r), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S)), n = padre?.hijos?.get(nombre);
+      if (!n || !dest?.hijos) continue;
+      let final = nombre;
+      if (dest.hijos.has(final)) {
+        if (cmd === 'mover' && padre === dest) continue;
+        const [b, e] = nombre.includes('.') ? [nombre.slice(0, nombre.lastIndexOf('.')), nombre.slice(nombre.lastIndexOf('.'))] : [nombre, ''];
+        for (let i = 1; dest.hijos.has(final); i++) final = `${b} (copia${i > 1 ? ' ' + i : ''})${e}`;
+      }
+      dest.hijos.set(final, cmd === 'copiar' ? structuredClone(n) : n);
+      if (cmd === 'mover') padre!.hijos!.delete(nombre);
+    }
   }
 
   async invocar(cmd: string, a: Record<string, any>): Promise<unknown> {
@@ -166,38 +211,42 @@ class Simulacion {
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
       case 'abrir': case 'nueva_ventana': return;
       case 'copiar': case 'mover': {
-        const dest = nodo(a.destino);
-        for (const r of a.origenes as string[]) {
-          const p = partes(r), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S)), n = padre?.hijos?.get(nombre);
-          if (!n || !dest?.hijos) continue;
-          let final = nombre;
-          if (dest.hijos.has(final)) {
-            if (cmd === 'mover' && padre === dest) continue;
-            const [b, e] = nombre.includes('.') ? [nombre.slice(0, nombre.lastIndexOf('.')), nombre.slice(nombre.lastIndexOf('.'))] : [nombre, ''];
-            for (let i = 1; dest.hijos.has(final); i++) final = `${b} (copia${i > 1 ? ' ' + i : ''})${e}`;
-          }
-          dest.hijos.set(final, cmd === 'copiar' ? structuredClone(n) : n);
-          if (cmd === 'mover') padre!.hijos!.delete(nombre);
-        }
-        this.tamanos.clear();
-        return;
+        const origenes = a.origenes as string[];
+        const padres = origenes.map((r) => 'C:\\' + partes(r).slice(0, -1).join(S));
+        return this.tarea(cmd, origenes.length, [a.destino, ...padres], () =>
+          this.anotar(`${cmd} ${origenes.length === 1 ? '1 elemento' : origenes.length + ' elementos'}`, [a.destino, ...padres], () => this.copiarOMover(cmd, a)));
       }
+      case 'deshacer': case 'rehacer': {
+        const de = cmd === 'deshacer' ? this.hecho : this.deshecho, a_ = cmd === 'deshacer' ? this.deshecho : this.hecho;
+        const op = de.pop();
+        if (!op) throw `No hay nada que ${cmd}`;
+        a_.push(op);
+        raiz.hijos = structuredClone(cmd === 'deshacer' ? op.antes : op.despues);
+        this.tamanos.clear();
+        return { descripcion: op.desc, carpetas: op.carpetas };
+      }
+      case 'historial': return { deshacer: this.hecho.at(-1)?.desc ?? null, rehacer: this.deshecho.at(-1)?.desc ?? null };
+      case 'pausar_tarea': case 'reanudar_tarea': case 'cancelar_tarea': return;
       case 'renombrar': {
         const p = partes(a.ruta), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S))!;
         if (padre.hijos!.has(a.nuevo)) throw 'Ya existe un elemento con ese nombre';
-        padre.hijos!.set(a.nuevo, padre.hijos!.get(nombre)!); padre.hijos!.delete(nombre);
-        return;
+        this.anotar(`renombrar a «${a.nuevo}»`, ['C:\\' + p.join(S)], () => { padre.hijos!.set(a.nuevo, padre.hijos!.get(nombre)!); padre.hijos!.delete(nombre); });
+        return unir('C:\\' + p.join(S), a.nuevo);
       }
       case 'crear_carpeta': {
         const d = nodo(a.dir)!;
         if (d.hijos!.has(a.nombre)) throw 'Ya existe un elemento con ese nombre';
-        d.hijos!.set(a.nombre, carpeta({}));
-        return;
+        this.anotar('crear carpeta', [a.dir], () => d.hijos!.set(a.nombre, carpeta({})));
+        return unir(a.dir, a.nombre);
       }
-      case 'eliminar':
-        for (const r of a.rutas as string[]) { const p = partes(r), n = p.pop()!; nodo('C:\\' + p.join(S))?.hijos?.delete(n); }
-        this.tamanos.clear();
-        return;
+      case 'eliminar': {
+        const rutas = a.rutas as string[];
+        const padres = rutas.map((r) => 'C:\\' + partes(r).slice(0, -1).join(S));
+        return this.tarea('eliminar', rutas.length, padres, () =>
+          this.anotar(`eliminar ${rutas.length === 1 ? '1 elemento' : rutas.length + ' elementos'}`, padres, () => {
+            for (const r of rutas) { const p = partes(r), n = p.pop()!; nodo('C:\\' + p.join(S))?.hijos?.delete(n); }
+          }));
+      }
     }
     throw `Comando simulado desconocido: ${cmd}`;
   }

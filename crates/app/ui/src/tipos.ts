@@ -86,3 +86,34 @@ export interface Pestana {
 }
 
 export const filtroVacio = (): Filtro => ({ tipos: [], tam_min: null, tam_max: null, desde: null, hasta: null, texto: '' });
+
+export type Fase = 'en_curso' | 'pausada' | 'terminada' | 'cancelada' | 'fallida';
+
+export interface Avance {
+  hechos: number;
+  total: number;
+  actual: string;
+}
+
+/** Estado de una operación en segundo plano (evento `tarea`). */
+export interface EstadoTarea {
+  id: number;
+  tipo: 'copiar' | 'mover' | 'eliminar';
+  fase: Fase;
+  avance: Avance;
+  elementos: number;
+  error: string | null;
+  /** Carpetas que cambiaron (solo al terminar). */
+  carpetas: string[];
+}
+
+/** Qué se puede deshacer y rehacer. */
+export interface Historial {
+  deshacer: string | null;
+  rehacer: string | null;
+}
+
+export interface Deshecho {
+  descripcion: string;
+  carpetas: string[];
+}

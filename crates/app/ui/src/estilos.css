@@ -289,6 +289,21 @@ input[type='color'] { width: 100%; height: 28px; border: 1px solid var(--borde);
 @keyframes aparece { from { opacity: 0; } }
 @keyframes sube { from { opacity: 0; transform: translateY(16px) scale(0.95); } }
 
+/* ---------- Tareas en segundo plano ---------- */
+.tareas { position: fixed; z-index: 65; right: 18px; bottom: 18px; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: calc(var(--radio) + 6px); background: var(--sup2); border: 1px solid var(--borde); box-shadow: var(--sombra); animation: sube 0.3s var(--rebote); }
+.tareas-cab { display: flex; justify-content: space-between; align-items: center; padding: 2px 6px; background: none; border: 0; color: var(--texto2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tarea { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radio); background: var(--sup); border: 1px solid var(--borde); animation: emerge 0.25s var(--suave); transition: opacity 0.4s; }
+.tarea small { color: var(--texto2); font-size: 11.5px; }
+.tarea-cab { display: flex; align-items: center; gap: 6px; }
+.tarea-titulo { flex: 1; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tarea-b { width: 24px; height: 24px; border-radius: 99px; border: 0; background: var(--sup3); color: var(--texto); font-size: 10px; cursor: pointer; transition: background 0.15s; }
+.tarea-b:hover { background: var(--acento-medio); }
+.tarea-barra { height: 6px; border-radius: 99px; background: var(--sup3); overflow: hidden; }
+.tarea-barra div { height: 100%; border-radius: 99px; background: var(--acento); transition: width 0.25s var(--suave); }
+.tarea.pausada .tarea-barra div { background: var(--texto2); }
+.tarea.fallida .tarea-barra div { background: var(--peligro); }
+.tarea.hecha { opacity: 0.75; }
+
 /* ---------- Arrastre ---------- */
 .fantasma { position: fixed; z-index: 80; top: 0; left: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border-radius: 14px; background: var(--acento); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / 30%); pointer-events: none; max-width: 300px; white-space: nowrap; }
 .fantasma small { font-weight: 400; opacity: 0.9; }
