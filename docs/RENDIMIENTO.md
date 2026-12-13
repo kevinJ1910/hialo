@@ -18,9 +18,19 @@ con el benchmark de arranque en CI.
 En la app real (compilación de depuración, Linux) el registro muestra `adelanto ms=33 n=2000` y
 `listado ms=752 n=100000` para una carpeta personal con 100.000 archivos.
 
+## Fase 2 (13-dic-2026)
+
+| Meta | Medición | Resultado |
+| --- | --- | --- |
+| Buscar por nombre en 1.000.000 de archivos indexados < 50 ms | `indice_1m/<consulta>` (criterion), búsqueda difusa con límite de 200 | **22,9–28,5 ms** ✅ |
+
+En la app real, buscar «contsep» encuentra `contrato_septiembre.pdf` con las letras resaltadas, y la búsqueda en contenido
+de «presupuesto» devuelve el fragmento resaltado de un `.md`.
+
 Cómo repetirlo:
 
 ```
 cargo bench -p hialo-core --bench listado
+cargo bench -p hialo-indexer --bench busqueda
 HIALO_LOG=debug npm run tauri dev   # tiempos de adelanto y listado en el registro
 ```

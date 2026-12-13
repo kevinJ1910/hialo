@@ -16,7 +16,9 @@
 - **Carpetas enormes**: las primeras 2.000 entradas aparecen en unos 20 ms aunque la carpeta tenga 100.000 archivos.
 - **Refresco automático** cuando otra aplicación cambia una carpeta abierta.
 - **Agrupar** por tipo, fecha o tamaño, y **carpetas recientes** en el lateral.
-- **Búsqueda recursiva** en segundo plano, cancelable, con resultados que se pueden ordenar y filtrar.
+- **Búsqueda instantánea** con índice persistente: búsqueda difusa por nombre (menos de 30 ms en un millón de archivos) con las letras resaltadas, filtros por extensión y carpeta, y orden por relevancia.
+- **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados; se activa en la configuración.
+- **Paleta de comandos** (Ctrl+K): acciones, lugares y archivos en un solo cuadro.
 - **Vista previa** (Alt+P) con imagen, dimensiones o texto, **vista rápida** con Espacio y **miniaturas** generadas por Rust.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
@@ -25,7 +27,7 @@
 - El listado, el orden (natural, en paralelo con Rayon en carpetas grandes), los filtros y la búsqueda (jwalk) se hacen en Rust; la interfaz solo pinta.
 - La lista está **virtualizada**: solo existen en pantalla las filas visibles, así 100 000 archivos se desplazan con fluidez.
 - Las operaciones de disco van fuera del hilo principal; las miniaturas se generan en paralelo y se guardan en caché en disco.
-- Compilación de release con LTO, `codegen-units = 1` y `panic = "abort"`.
+- Compilación de release con LTO, `codegen-units = 1` y `panic = "unwind"` (un PDF dañado no puede cerrar la app).
 
 ## Atajos
 
@@ -39,6 +41,7 @@
 | F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
 | Espacio / Alt+P | Vista rápida / panel de vista previa |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
+| Ctrl+K | Paleta de comandos |
 | F5 | Actualizar |
 
 ## Desarrollo
@@ -65,7 +68,7 @@ Workspace de Cargo con seis crates. Solo `app` conoce Tauri; el resto se prueba 
 | Crate | Contenido |
 | --- | --- |
 | `crates/core` | modelo, listado con caché, filtros, orden natural, tamaños de carpetas, operaciones, configuración TOML |
-| `crates/indexer` | búsqueda recursiva (fase 2: índice persistente, búsqueda difusa y en contenido) |
+| `crates/indexer` | índice de nombres (SQLite + búsqueda difusa), búsqueda en contenido (tantivy) y vigilancia de carpetas |
 | `crates/platform` | sistema operativo detrás del trait `Sistema`: unidades, carpetas conocidas, papelera, abrir |
 | `crates/ai` | integración con Claude (fase 7), apagada por defecto |
 | `crates/plugins` | plugins WASM con permisos (fase 8) |

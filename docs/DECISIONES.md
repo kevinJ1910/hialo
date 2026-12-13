@@ -73,7 +73,11 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | image (sin funciones por defecto) | miniaturas | app |
 | percent-encoding | rutas en las URL del protocolo `miniatura://` | app |
 | tauri, tauri-build | ventana, IPC y empaquetado | app |
-| notify | avisos del sistema cuando cambia una carpeta abierta (D-013) | indexer |
+| notify | avisos del sistema cuando cambia una carpeta abierta (D-013) y actualización del índice (D-016) | indexer |
+| rusqlite (bundled) | guardar el índice de nombres entre sesiones (D-016) | indexer |
+| nucleo-matcher | puntuación difusa de nombres con posiciones para resaltar (D-016) | indexer |
+| tantivy | índice invertido para buscar dentro de archivos (D-017) | indexer |
+| pdf-extract | texto de PDF para el índice de contenido, aislado con `catch_unwind` (D-017) | indexer |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -106,3 +110,23 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 ## D-015 · Agrupar en la interfaz (fase 1)
 
 **Motivo:** agrupar por fecha necesita la zona horaria local («hoy», «esta semana»), que conoce el navegador. Se hace con un orden estable sobre la lista ya ordenada por Rust, así dentro de cada grupo se respeta el orden elegido. Cuesta unos milisegundos incluso con 100.000 entradas.
+
+## D-016 · Índice de nombres en memoria con copia en SQLite (fase 2)
+
+Las rutas se guardan como tabla de carpetas + entradas (nombre y carpeta padre), así un millón de archivos ocupa poco.
+La búsqueda difusa usa `nucleo-matcher` en paralelo con Rayon y devuelve las posiciones de las letras para resaltarlas.
+SQLite solo guarda una copia para arrancar rápido; al abrir se vuelve a escanear en segundo plano y `notify` (recursivo)
+mantiene el índice al día. Por defecto se excluyen `node_modules`, `target`, `.git`, cachés y carpetas del sistema.
+Si una búsqueda cae fuera de las raíces indexadas se usa el recorrido con jwalk de la fase 0. USN/MFT queda como opción futura.
+
+## D-017 · Búsqueda en contenido con tantivy (fase 2)
+
+Desactivada por defecto en la configuración (`indice.contenido`). Indexa texto, código, Markdown y PDF de hasta 10 MB en un hilo
+de baja prioridad. `pdf-extract` puede entrar en pánico con PDF dañados, por eso se llama dentro de `catch_unwind` y el perfil
+de release pasa a `panic = "unwind"`: un PDF roto no puede cerrar la aplicación.
+
+## D-018 · Paleta de comandos en SolidJS (fase 2)
+
+Ctrl+K (o Ctrl+Shift+P) abre una paleta con tres secciones: acciones, lugares (lateral y recientes) y archivos del índice.
+El filtro de acciones y lugares es difuso en la interfaz; los archivos se piden a Rust (`buscar_indice`). Cada acción es una
+función ya existente, así la paleta no duplica lógica.
