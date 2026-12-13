@@ -1,0 +1,16 @@
+id = "palabras"
+nombre = "Palabras y nombres"
+version = "1.0.0"
+descripcion = "Cuenta líneas y palabras de archivos de texto, y propone nombres en minúsculas y sin espacios."
+autor = "Hialo (ejemplo)"
+permisos = ["leer_contenido", "renombrar"]
+
+[[acciones]]
+id = "contar"
+nombre = "Contar palabras"
+extensiones = ["txt", "md", "csv", "log", "json", "rs", "ts", "js", "py", "html", "css"]
+
+[[acciones]]
+id = "limpiar-nombres"
+nombre = "Nombres en minúsculas y sin espacios"
+carpetas = true

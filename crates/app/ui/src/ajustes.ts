@@ -4,10 +4,13 @@ import { api } from './api';
 import type { Config } from './tipos';
 import { aviso } from './ui';
 import { $, $$, escapar } from './util';
+import { aplicarTema, exportarTema, temaActivo, TEMAS, validarTema, VARIABLES } from './temas';
+import { abrirAtajos } from './componentes/Atajos';
+import { abrirPlugins } from './componentes/Plugins';
 
 const ACENTOS = ['#6c7bff', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#10b981', '#06b6d4', '#3b82f6', '#64748b'];
 const SEGMENTOS: [string, keyof Ajustes][] = [['s-tema', 'tema'], ['s-superficie', 'superficie'], ['s-densidad', 'densidad']];
-const INTERRUPTORES: [string, keyof Ajustes][] = [['s-anim', 'anim'], ['s-tamanos', 'tamanosCarpetas'], ['s-miniaturas', 'miniaturas'], ['s-ocultos', 'ocultos']];
+const INTERRUPTORES: [string, keyof Ajustes][] = [['s-anim', 'anim'], ['s-tamanos', 'tamanosCarpetas'], ['s-miniaturas', 'miniaturas'], ['s-ocultos', 'ocultos'], ['s-vim', 'vim']];
 
 const temaOscuro = matchMedia('(prefers-color-scheme: dark)');
 
@@ -19,6 +22,15 @@ export function aplicarAjustes(): void {
   r.dataset.anim = a.anim ? 'on' : 'off';
   r.style.setProperty('--acento', a.acento);
   r.style.setProperty('--radio', `${a.radio}px`);
+  r.style.setProperty('--sobre-acento', claro(a.acento) ? '#141414' : '#fff');
+  // Colores propios de un tema (ya validados como hexadecimales en temas.ts).
+  for (const v of VARIABLES) {
+    const c = a.colores?.[v];
+    if (c) r.style.setProperty(`--${v}`, c);
+    else r.style.removeProperty(`--${v}`);
+  }
+  const activo = temaActivo();
+  $$('#s-temas button').forEach((b) => b.classList.toggle('on', b.dataset.t === activo));
   $('#o-radio').textContent = `${a.radio}px`;
   $<HTMLInputElement>('#s-radio').value = String(a.radio);
   $<HTMLInputElement>('#s-acento-libre').value = a.acento;
@@ -29,8 +41,21 @@ export function aplicarAjustes(): void {
   $('#b-previa').classList.toggle('on', a.previa);
 }
 
+/** ¿Es un color claro? (luminancia relativa de WCAG; con acentos claros el texto encima va oscuro). */
+function claro(hex: string): boolean {
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? [...h].map((c) => c + c) : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
+  const [r, g, b] = v.map((x) => {
+    const c = parseInt(x, 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4;
+}
+
 function cambiar<K extends keyof Ajustes>(k: K, v: Ajustes[K]): void {
   estado.ajustes[k] = v;
+  // Elegir a mano la base o la superficie quita los colores propios del tema importado.
+  if (k === 'tema' || k === 'superficie') estado.ajustes.colores = null;
   guardarAjustes();
 }
 
@@ -49,7 +74,7 @@ export function iniciarAjustes(): void {
   for (const [id, k] of INTERRUPTORES) $<HTMLInputElement>(`#${id}`).onchange = (e) => cambiar(k, (e.target as HTMLInputElement).checked as never);
   $<HTMLInputElement>('#s-radio').oninput = (e) => cambiar('radio', Number((e.target as HTMLInputElement).value));
   $('#s-reset').onclick = () => {
-    estado.ajustes = { ...PREDETERMINADOS, previa: estado.ajustes.previa };
+    estado.ajustes = { ...PREDETERMINADOS, previa: estado.ajustes.previa, vim: estado.ajustes.vim };
     guardarAjustes();
   };
   $('#b-ajustes').onclick = () => {
@@ -57,9 +82,50 @@ export function iniciarAjustes(): void {
     $('#b-ajustes').classList.toggle('on', !$('#ajustes').classList.contains('cerrado'));
   };
   $('#b-previa').onclick = () => cambiar('previa', !estado.ajustes.previa);
+  $('#s-atajos').onclick = () => abrirAtajos();
+  $('#s-plugins').onclick = () => abrirPlugins();
+  iniciarTemas();
   temaOscuro.addEventListener('change', aplicarAjustes);
   bus.on('ajustes', aplicarAjustes);
   aplicarAjustes();
+}
+
+// ---------------------------------------------------------------- temas
+function iniciarTemas(): void {
+  $('#s-temas').innerHTML = TEMAS.map((t) => {
+    const fondo = t.colores?.sup ?? (t.base === 'oscuro' ? '#1b1c23' : '#ffffff');
+    return `<button data-t="${escapar(t.nombre)}" style="--f:${fondo};--c:${t.acento}" title="${escapar(t.nombre)}"><i></i>${escapar(t.nombre)}</button>`;
+  }).join('');
+  $('#s-temas').onclick = (e) => {
+    const n = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.t;
+    const t = TEMAS.find((x) => x.nombre === n);
+    if (t) aplicarTema(t);
+  };
+  $('#s-exportar').onclick = () => {
+    const json = exportarTema(temaActivo() ?? 'Mi tema');
+    void navigator.clipboard?.writeText(json).catch(() => {});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = 'tema-hialo.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    aviso('Tema exportado (también se copió al portapapeles)');
+  };
+  const archivo = $<HTMLInputElement>('#s-archivo-tema');
+  $('#s-importar').onclick = () => archivo.click();
+  archivo.onchange = async () => {
+    const f = archivo.files?.[0];
+    archivo.value = '';
+    if (!f) return;
+    try {
+      if (f.size > 64 * 1024) throw 'El archivo es demasiado grande para ser un tema';
+      const t = validarTema(JSON.parse(await f.text()));
+      aplicarTema(t);
+      aviso(`Tema «${t.nombre}» aplicado`);
+    } catch (e) {
+      aviso(e instanceof SyntaxError ? 'El archivo no es JSON válido' : String(e), true);
+    }
+  };
 }
 
 // ---------------------------------------------------------------- herramientas (config.toml, en Rust)

@@ -95,16 +95,37 @@ pub fn proponer(rutas: &[PathBuf], p: &Patron) -> Resultado<Vec<Propuesta>> {
         })
         .collect();
 
+    revisar_choques(&mut v);
+    Ok(v)
+}
+
+/// Propuesta a partir de nombres ya decididos (p. ej. por un plugin), con las mismas comprobaciones
+/// que el renombrado masivo: nombre válido, sin repetidos y sin pisar archivos ajenos al lote.
+pub fn proponer_nombres(pares: &[(PathBuf, String)]) -> Vec<Propuesta> {
+    let mut v: Vec<Propuesta> = pares
+        .iter()
+        .map(|(ruta, nuevo)| {
+            let actual = ruta.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let nuevo = nuevo.trim().to_string();
+            let error = validar_nombre(&nuevo).err().map(|e| e.to_string());
+            Propuesta { ruta: ruta.to_string_lossy().into_owned(), actual, nuevo, error }
+        })
+        .collect();
+    revisar_choques(&mut v);
+    v
+}
+
+fn revisar_choques(v: &mut [Propuesta]) {
     // Choques: dos elementos con el mismo nombre final en la misma carpeta, o con un archivo existente
     // que no forma parte del lote (los del lote se liberan al renombrarse).
     let en_lote: std::collections::HashSet<String> = v.iter().map(|x| clave(Path::new(&x.ruta))).collect();
     let mut vistos: HashMap<String, usize> = HashMap::new();
-    for x in &v {
+    for x in v.iter() {
         if x.error.is_none() {
             *vistos.entry(clave(&destino(x))).or_default() += 1;
         }
     }
-    for x in &mut v {
+    for x in v.iter_mut() {
         if x.error.is_some() || x.nuevo == x.actual {
             continue;
         }
@@ -116,7 +137,6 @@ pub fn proponer(rutas: &[PathBuf], p: &Patron) -> Resultado<Vec<Propuesta>> {
             x.error = Some("Ya existe un elemento con ese nombre".into());
         }
     }
-    Ok(v)
 }
 
 /// Renombra en dos fases (primero a nombres temporales) para permitir intercambios como a↔b.
@@ -235,6 +255,21 @@ fn fecha_iso(t: std::time::SystemTime) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nombres_dados_se_validan() {
+        let d = tempfile::tempdir().unwrap();
+        let r = lote(d.path(), &["A b.txt", "c.txt", "otro.txt"]);
+        let v = proponer_nombres(&[(r[0].clone(), "a-b.txt".into()), (r[1].clone(), "otro.txt".into())]);
+        assert!(v[0].error.is_none());
+        assert_eq!(v[1].error.as_deref(), Some("Ya existe un elemento con ese nombre"));
+        let v = proponer_nombres(&[(r[0].clone(), "../fuera.txt".into())]);
+        assert!(v[0].error.is_some(), "no se puede salir de la carpeta");
+        let v = proponer_nombres(&[(r[0].clone(), "x.txt".into()), (r[1].clone(), "x.txt".into())]);
+        assert!(v.iter().all(|p| p.error.is_some()), "repetidos en el lote");
+        aplicar(&proponer_nombres(&[(r[0].clone(), "a-b.txt".into())])).unwrap();
+        assert!(d.path().join("a-b.txt").exists());
+    }
 
     fn lote(d: &Path, nombres: &[&str]) -> Vec<PathBuf> {
         nombres

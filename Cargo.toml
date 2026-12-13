@@ -40,6 +40,8 @@ aead-stream = { version = "0.6", features = ["alloc"] }
 argon2 = "0.6"
 zeroize = { version = "1.9", features = ["derive"] }
 getrandom = "0.4"
+wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std"] }
+wat = "1"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "html", "regex-fancy"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 toml = "0.9"

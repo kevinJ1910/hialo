@@ -277,3 +277,9 @@ export interface PerfilSync { id: string; nombre: string; origen: string; destin
 export interface CopiaSync { ruta: string; tamano: number; motivo: 'nuevo' | 'modificado' }
 export interface PlanSync { copias: CopiaSync[]; sobrantes: string[]; bytes: number; iguales: number }
 export interface ResumenSync { copiados: number; respaldados: number; bytes: number; respaldo: string | null }
+// Fase 8: plugins WASM.
+export type PermisoPlugin = 'leer_contenido' | 'renombrar';
+export interface AccionPlugin { id: string; nombre: string; extensiones: string[]; carpetas: boolean }
+export interface ManifiestoPlugin { id: string; nombre: string; version: string; descripcion: string; autor: string; permisos: PermisoPlugin[]; acciones: AccionPlugin[] }
+export interface InfoPlugin extends ManifiestoPlugin { activo: boolean }
+export interface ResultadoPlugin { mensaje: string | null; texto: { titulo: string; contenido: string } | null; propuestas: PropuestaNombre[] }

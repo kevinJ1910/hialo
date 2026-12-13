@@ -206,6 +206,7 @@ class Simulacion {
     if (!b?.abierta) throw 'La bóveda está bloqueada';
     return { elementos: b.elementos.filter((e) => e.eliminado == null), papelera: b.elementos.filter((e) => e.eliminado != null) };
   }
+  pluginsSim: any[] = [];
   sigTerminal = 0;
   terminales = new Map<number, { salida: (d: Uint8Array) => void; carpeta: string }>();
   config: Record<string, any> = { herramientas: { editor: '', argumentos: ['{ruta}'], terminal: '', seguir_carpeta: true } };
@@ -477,6 +478,28 @@ class Simulacion {
         const n = (a.elegidas as string[]).length;
         for (let i = 0; i < n; i++) a.avance?.({ hechos: i + 1, total: n, actual: a.elegidas[i] });
         return { copiados: n, respaldados: 0, bytes: 1000 * n, respaldo: null };
+      }
+      case 'plugins': return this.pluginsSim;
+      case 'revisar_plugin': return {
+        id: 'palabras', nombre: 'Palabras y nombres', version: '1.0.0', descripcion: 'Cuenta palabras y propone nombres limpios.', autor: 'Hialo (ejemplo)',
+        permisos: ['leer_contenido', 'renombrar'],
+        acciones: [{ id: 'contar', nombre: 'Contar palabras', extensiones: ['txt', 'md'], carpetas: false }, { id: 'limpiar-nombres', nombre: 'Nombres en minúsculas y sin espacios', extensiones: [], carpetas: true }],
+      };
+      case 'instalar_plugin': {
+        const m = (await this.invocar('revisar_plugin', a)) as { id: string };
+        this.pluginsSim = [...this.pluginsSim.filter((p) => p.id !== m.id), { ...m, activo: true }];
+        return this.pluginsSim;
+      }
+      case 'activar_plugin': this.pluginsSim = this.pluginsSim.map((p) => (p.id === a.id ? { ...p, activo: a.activo } : p)); return this.pluginsSim;
+      case 'desinstalar_plugin': this.pluginsSim = this.pluginsSim.filter((p) => p.id !== a.id); return this.pluginsSim;
+      case 'ejecutar_plugin': {
+        const nombres = (a.rutas as string[]).map((r) => partes(r).pop()!);
+        if (a.accion === 'contar') return { mensaje: null, texto: { titulo: 'Palabras', contenido: nombres.map((n) => `     12 palabras  ${n}`).join('\n') }, propuestas: [] };
+        return { mensaje: null, texto: null, propuestas: (a.rutas as string[]).map((r, i) => ({ ruta: r, actual: nombres[i], nuevo: nombres[i].toLowerCase().replace(/\s+/g, '-'), error: null })) };
+      }
+      case 'aplicar_nombres': {
+        for (const [r, n] of a.pares as [string, string][]) await this.invocar('renombrar', { ruta: r, nuevo: n });
+        return (a.pares as unknown[]).length;
       }
       case 'leer_config': return structuredClone(this.config);
       case 'guardar_config': this.config = structuredClone(a.config); return;

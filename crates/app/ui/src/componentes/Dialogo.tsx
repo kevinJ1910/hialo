@@ -3,10 +3,19 @@
 import { createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 
-export function Dialogo(props: { titulo: string; ancho?: number; alCerrar: () => void; pie?: JSX.Element; children: JSX.Element }) {
+export function Dialogo(props: {
+  titulo: string;
+  ancho?: number;
+  alCerrar: () => void;
+  /** Devuelve true si el diálogo usó la tecla Esc para otra cosa (p. ej. cancelar una captura). */
+  alEscape?: () => boolean;
+  pie?: JSX.Element;
+  children: JSX.Element;
+}) {
   let hoja!: HTMLElement;
   const tecla = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
+      if (props.alEscape?.()) return e.preventDefault();
       e.preventDefault();
       props.alCerrar();
     }

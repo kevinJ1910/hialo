@@ -25,8 +25,11 @@ import { abrirDuplicados } from './componentes/Duplicados';
 import { abrirEspacio, abrirEtiquetar, crearMarca, guardarEspacio, iniciarOrganizar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
 import { abrirRenombrado } from './componentes/Renombrar';
+import { abrirAtajos } from './componentes/Atajos';
+import { abrirPlugins, refrescarPlugins } from './componentes/Plugins';
 import { org } from './org';
 import { $, debounce } from './util';
+import { alCambiarVim, atajoDe, comandoDe, registrarComandos, teclaVim, type AccionesVim, type Comando } from './atajos';
 
 async function controlesVentana(): Promise<void> {
   if (!nativo) {
@@ -84,7 +87,79 @@ function enlazarBus(): void {
   escuchar('busqueda', (d) => paneles().forEach((p) => p.progresoBusqueda(d.canal, d.encontrados, d.fin)));
 }
 
+/** Acciones con atajo configurable (Ajustes › Atajos de teclado). */
+function comandos(): Comando[] {
+  const nav = 'Navegación', ed = 'Edición', ven = 'Pestañas y ventanas', her = 'Herramientas';
+  const g = (id: string, nombre: string, grupo: string, teclas: string[], ejecutar: Comando['ejecutar'], enCampos = false): Comando => ({ id, nombre, grupo, teclas, ejecutar, enCampos });
+  return [
+    g('paleta', 'Paleta de comandos', her, ['Ctrl+K', 'Ctrl+Shift+P'], () => abrirPaleta(), true),
+    g('mapa', 'Mapa de uso de disco', her, ['Ctrl+Shift+M'], (p) => void abrirMapaUso(p.ruta), true),
+    g('editor', 'Abrir en mi editor', her, ['Ctrl+Shift+E'], (p) => void abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta]), true),
+    g('terminal', 'Mostrar u ocultar la terminal', her, ['Ctrl+`'], () => alternarTerminal(), true),
+    g('previa', 'Panel de vista previa', her, ['Alt+P'], () => $('#b-previa').click(), true),
+    g('nuevaPestana', 'Nueva pestaña', ven, ['Ctrl+T'], (p) => void p.nuevaPestana(), true),
+    g('cerrarPestana', 'Cerrar pestaña', ven, ['Ctrl+W'], (p) => p.cerrarPestana(), true),
+    g('siguientePestana', 'Pestaña siguiente', ven, ['Ctrl+Tab'], (p) => void p.activarPestana((p.activa + 1) % p.pestanas.length), true),
+    g('anteriorPestana', 'Pestaña anterior', ven, ['Ctrl+Shift+Tab'], (p) => void p.activarPestana((p.activa - 1 + p.pestanas.length) % p.pestanas.length), true),
+    g('dividirDerecha', 'Dividir a la derecha', ven, ['Ctrl+\\'], () => dividirActivo('derecha'), true),
+    g('dividirAbajo', 'Dividir hacia abajo', ven, ['Ctrl+Shift+\\'], () => dividirActivo('abajo'), true),
+    g('nuevaVentana', 'Nueva ventana', ven, ['Ctrl+N'], (p) => void api.nuevaVentana(p.ruta), true),
+    g('ruta', 'Escribir una ruta', nav, ['Ctrl+L'], (p) => p.editarRuta(), true),
+    g('buscar', 'Buscar en subcarpetas', nav, ['Ctrl+F'], (p) => p.enfocarBusqueda(), true),
+    g('recargar', 'Actualizar', nav, ['F5'], (p) => void p.recargar(), true),
+    g('atras', 'Atrás', nav, ['Alt+ArrowLeft'], (p) => p.atras()),
+    g('adelante', 'Adelante', nav, ['Alt+ArrowRight'], (p) => p.adelante()),
+    g('arriba', 'Carpeta superior', nav, ['Alt+ArrowUp', 'Backspace'], (p) => void p.arriba()),
+    g('vistaRapida', 'Vista rápida', nav, ['Espacio'], (p) => p.tab.sel.size === 1 && vistaRapida(p, p.seleccion()[0])),
+    g('nuevaCarpeta', 'Nueva carpeta', ed, ['Ctrl+Shift+N'], (p) => void p.nuevaCarpeta(), true),
+    g('deshacer', 'Deshacer', ed, ['Ctrl+Z'], () => void deshacer()),
+    g('rehacer', 'Rehacer', ed, ['Ctrl+Y', 'Ctrl+Shift+Z'], () => void rehacer()),
+    g('renombrar', 'Renombrar', ed, ['F2'], (p) => p.renombrar()),
+    g('eliminar', 'Enviar a la papelera', ed, ['Supr'], (p) => p.eliminar()),
+    g('copiar', 'Copiar', ed, ['Ctrl+C'], (p) => p.copiar(false)),
+    g('cortar', 'Cortar', ed, ['Ctrl+X'], (p) => p.copiar(true)),
+    g('pegar', 'Pegar', ed, ['Ctrl+V'], (p) => p.pegar()),
+    g('todo', 'Seleccionar todo', ed, ['Ctrl+A'], (p) => p.seleccionar(p.entradas.map((x) => x.ruta))),
+  ];
+}
+
+function accionesVim(p: Panel): AccionesVim {
+  return {
+    mover: (t, ampliar) => p.moverCursor(t, ampliar),
+    abrir: (nueva) => p.seleccion().forEach((r) => p.abrir(r, nueva)),
+    arriba: () => void p.arriba(),
+    pestana: (d) => void p.activarPestana((p.activa + d + p.pestanas.length) % p.pestanas.length),
+    buscar: () => p.enfocarBusqueda(),
+    paleta: () => abrirPaleta(),
+    copiar: () => p.copiar(false),
+    cortar: () => p.copiar(true),
+    pegar: () => p.pegar(),
+    eliminar: () => p.eliminar(),
+    renombrar: () => p.renombrar(),
+    marcar: () => {
+      const r = p.tab.ancla;
+      if (!r) return;
+      const s = new Set(p.tab.sel);
+      if (s.has(r) && s.size > 1) s.delete(r);
+      else s.add(r);
+      p.seleccionar([...s], r);
+    },
+    deshacer: () => void deshacer(),
+    rehacer: () => void rehacer(),
+    limpiar: () => p.seleccionar([]),
+  };
+}
+
 function atajos(): void {
+  registrarComandos(comandos());
+  const indicador = $('#vim');
+  const pintarVim = (pend = '') => {
+    indicador.classList.toggle('oculto', !estado.ajustes.vim);
+    indicador.textContent = pend ? `NORMAL · ${pend}` : 'NORMAL';
+  };
+  alCambiarVim(pintarVim);
+  bus.on('ajustes', () => pintarVim());
+  pintarVim();
   window.addEventListener('keydown', (e) => {
     const p = estado.activo;
     const c = e.ctrlKey || e.metaKey, k = e.key;
@@ -104,80 +179,46 @@ function atajos(): void {
       else if (k === 'ArrowRight') moverRapida(1);
       return;
     }
-    // Ctrl+` muestra u oculta la terminal; con el foco dentro, el resto de teclas son de la terminal.
-    if (c && e.code === 'Backquote') {
+    if (!p) return;
+    const cmd = comandoDe(e);
+    // El atajo de la terminal funciona también con el foco dentro; el resto de teclas son de la terminal.
+    if (cmd?.id === 'terminal') {
       e.preventDefault();
-      return alternarTerminal();
+      return cmd.ejecutar(p, e);
     }
     if ((e.target as HTMLElement).closest?.('#terminal')) return;
-    if (!p) return;
     if (k === 'Escape') {
       cerrarMenu();
       cerrarFiltros();
     }
-    // Atajos que funcionan aunque el foco esté en un campo de texto.
-    const global: Record<string, () => void> = {
-      k: () => abrirPaleta(),
-      m: () => void (e.shiftKey && abrirMapaUso(p.ruta)),
-      e: () => void (e.shiftKey && abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta])),
-      p: () => void (e.shiftKey && abrirPaleta()),
-      t: () => void p.nuevaPestana(),
-      w: () => p.cerrarPestana(),
-      l: () => p.editarRuta(),
-      f: () => p.enfocarBusqueda(),
-      '\\': () => dividirActivo(e.shiftKey ? 'abajo' : 'derecha'),
-      n: () => (e.shiftKey ? void p.nuevaCarpeta() : void api.nuevaVentana(p.ruta)),
-    };
-    if (c && global[k.toLowerCase()]) {
-      e.preventDefault();
-      return global[k.toLowerCase()]();
-    }
-    if (c && k === 'Tab') {
-      e.preventDefault();
-      return void p.activarPestana((p.activa + (e.shiftKey ? -1 : 1) + p.pestanas.length) % p.pestanas.length);
-    }
-    if (c && /^[1-9]$/.test(k)) {
-      e.preventDefault();
-      return void p.activarPestana(k === '9' ? p.pestanas.length - 1 : Number(k) - 1);
-    }
-    if (k === 'F5') {
-      e.preventDefault();
-      return void p.recargar();
-    }
-    if (e.altKey && k.toLowerCase() === 'p') {
-      e.preventDefault();
-      return $('#b-previa').click();
-    }
     const t = e.target as HTMLElement;
-    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return;
-    if (e.altKey && k === 'ArrowLeft') return p.atras();
-    if (e.altKey && k === 'ArrowRight') return p.adelante();
-    if ((e.altKey && k === 'ArrowUp') || k === 'Backspace') return void p.arriba();
-    if (c && !e.shiftKey && k.toLowerCase() === 'z') return void deshacer();
-    if (c && (k.toLowerCase() === 'y' || (e.shiftKey && k.toLowerCase() === 'z'))) return void rehacer();
-    if (k === 'F2') return p.renombrar();
-    if (k === 'Delete') return p.eliminar();
-    if (c && k.toLowerCase() === 'c') return p.copiar(false);
-    if (c && k.toLowerCase() === 'x') return p.copiar(true);
-    if (c && k.toLowerCase() === 'v') return p.pegar();
-    if (c && k.toLowerCase() === 'a') {
+    const enCampo = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT';
+    if (cmd?.enCampos) {
       e.preventDefault();
-      return p.seleccionar(p.entradas.map((x) => x.ruta));
+      return cmd.ejecutar(p, e);
+    }
+    // Ctrl+1…9: ir a la pestaña (9 = la última).
+    if (c && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(e.code)) {
+      e.preventDefault();
+      const n = Number(e.code.slice(5));
+      return void p.activarPestana(n === 9 ? p.pestanas.length - 1 : n - 1);
+    }
+    if (enCampo) return;
+    if (estado.ajustes.vim && teclaVim(e, accionesVim(p))) return e.preventDefault();
+    if (cmd) {
+      e.preventDefault();
+      return cmd.ejecutar(p, e);
     }
     if (k === 'Enter') {
       const sel = p.seleccion();
-      return sel.forEach((r) => p.abrir(r, sel.length > 1 || e.ctrlKey));
+      return sel.forEach((r) => p.abrir(r, sel.length > 1 || c));
     }
-    if (k === ' ' && p.tab.sel.size === 1) {
-      e.preventDefault();
-      return vistaRapida(p, p.seleccion()[0]);
-    }
-    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(k)) {
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(k) && !e.altKey && !c) {
       if (p.tab.vista === 'lista' && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
       e.preventDefault();
       return p.moverCursor(k, e.shiftKey);
     }
-    if (k.length === 1 && !c && !e.altKey && k !== ' ') p.saltarA(k);
+    if (!estado.ajustes.vim && k.length === 1 && !c && !e.altKey && k !== ' ') p.saltarA(k);
   });
   window.addEventListener('pointerdown', (e) => !(e.target as HTMLElement).closest('#menu') && cerrarMenu());
   // Evitar el menú contextual del navegador fuera de nuestras zonas.
@@ -189,20 +230,20 @@ function acciones(): Accion[] {
   const p = estado.activo;
   if (!p) return [];
   const a = estado.ajustes;
-  const ajustar = (k: 'ocultos' | 'miniaturas' | 'tamanosCarpetas' | 'anim') => () => {
+  const ajustar = (k: 'ocultos' | 'miniaturas' | 'tamanosCarpetas' | 'anim' | 'vim') => () => {
     a[k] = !a[k];
     guardarAjustes();
   };
   return [
-    { nombre: 'Nueva pestaña', icono: '＋', atajo: 'Ctrl+T', ejecutar: () => void p.nuevaPestana() },
-    { nombre: 'Nueva carpeta', icono: '📁', atajo: 'Ctrl+Shift+N', ejecutar: () => void p.nuevaCarpeta() },
-    { nombre: 'Nueva ventana', icono: '⧠', atajo: 'Ctrl+N', ejecutar: () => void api.nuevaVentana(p.ruta) },
-    { nombre: 'Dividir a la derecha', icono: '◫', atajo: 'Ctrl+\\', ejecutar: () => dividirActivo('derecha') },
-    { nombre: 'Dividir hacia abajo', icono: '⬓', atajo: 'Ctrl+Shift+\\', ejecutar: () => dividirActivo('abajo') },
-    { nombre: 'Deshacer', icono: '↶', atajo: 'Ctrl+Z', ejecutar: () => void deshacer() },
-    { nombre: 'Rehacer', icono: '↷', atajo: 'Ctrl+Y', ejecutar: () => void rehacer() },
-    { nombre: 'Buscar en subcarpetas', icono: '⌕', atajo: 'Ctrl+F', ejecutar: () => p.enfocarBusqueda() },
-    { nombre: 'Escribir una ruta', icono: '⌨', atajo: 'Ctrl+L', ejecutar: () => p.editarRuta() },
+    { nombre: 'Nueva pestaña', icono: '＋', atajo: atajoDe('nuevaPestana'), ejecutar: () => void p.nuevaPestana() },
+    { nombre: 'Nueva carpeta', icono: '📁', atajo: atajoDe('nuevaCarpeta'), ejecutar: () => void p.nuevaCarpeta() },
+    { nombre: 'Nueva ventana', icono: '⧠', atajo: atajoDe('nuevaVentana'), ejecutar: () => void api.nuevaVentana(p.ruta) },
+    { nombre: 'Dividir a la derecha', icono: '◫', atajo: atajoDe('dividirDerecha'), ejecutar: () => dividirActivo('derecha') },
+    { nombre: 'Dividir hacia abajo', icono: '⬓', atajo: atajoDe('dividirAbajo'), ejecutar: () => dividirActivo('abajo') },
+    { nombre: 'Deshacer', icono: '↶', atajo: atajoDe('deshacer'), ejecutar: () => void deshacer() },
+    { nombre: 'Rehacer', icono: '↷', atajo: atajoDe('rehacer'), ejecutar: () => void rehacer() },
+    { nombre: 'Buscar en subcarpetas', icono: '⌕', atajo: atajoDe('buscar'), ejecutar: () => p.enfocarBusqueda() },
+    { nombre: 'Escribir una ruta', icono: '⌨', atajo: atajoDe('ruta'), ejecutar: () => p.editarRuta() },
     { nombre: 'Ver como lista', icono: '☰', ejecutar: () => p.cambiarVista('lista') },
     { nombre: 'Ver como cuadrícula', icono: '▦', ejecutar: () => p.cambiarVista('cuadricula') },
     { nombre: 'Ver como galería', icono: '🖼', ejecutar: () => p.cambiarVista('galeria') },
@@ -214,12 +255,12 @@ function acciones(): Accion[] {
     } },
     { nombre: 'Nueva colección', icono: '◆', ejecutar: () => void crearMarca('coleccion') },
     { nombre: 'Nueva etiqueta', icono: '🏷', ejecutar: () => void crearMarca('etiqueta') },
-    { nombre: 'Renombrar varios elementos…', icono: '✎', atajo: 'F2', ejecutar: () => (p.seleccion().length > 1 ? abrirRenombrado(p.seleccion()) : p.renombrar()) },
+    { nombre: 'Renombrar varios elementos…', icono: '✎', atajo: atajoDe('renombrar'), ejecutar: () => (p.seleccion().length > 1 ? abrirRenombrado(p.seleccion()) : p.renombrar()) },
     { nombre: 'Reglas de organización…', icono: '⚙', ejecutar: () => abrirReglas(p.ruta) },
     { nombre: 'Buscar duplicados en esta carpeta…', icono: '⧉', ejecutar: () => abrirDuplicados(p.ruta) },
     { nombre: 'Guardar espacio de trabajo…', icono: '🗂', ejecutar: () => void guardarEspacio() },
     ...org.espacios.map((e) => ({ nombre: `Abrir espacio «${e.nombre}»`, icono: '🗂', ejecutar: () => abrirEspacio(e.nombre) })),
-    { nombre: 'Mapa de uso de disco de esta carpeta', icono: '◩', atajo: 'Ctrl+Shift+M', ejecutar: () => void abrirMapaUso(p.ruta) },
+    { nombre: 'Mapa de uso de disco de esta carpeta', icono: '◩', atajo: atajoDe('mapa'), ejecutar: () => void abrirMapaUso(p.ruta) },
     { nombre: 'Agrupar por tipo', icono: '▤', ejecutar: () => p.agruparPor('tipo') },
     { nombre: 'Agrupar por fecha', icono: '▤', ejecutar: () => p.agruparPor('fecha') },
     { nombre: 'Agrupar por tamaño', icono: '▤', ejecutar: () => p.agruparPor('tamano') },
@@ -227,12 +268,15 @@ function acciones(): Accion[] {
     { nombre: a.ocultos ? 'Ocultar archivos ocultos' : 'Mostrar archivos ocultos', icono: '👁', ejecutar: ajustar('ocultos') },
     { nombre: a.miniaturas ? 'Desactivar miniaturas' : 'Activar miniaturas', icono: '🖼', ejecutar: ajustar('miniaturas') },
     { nombre: a.tamanosCarpetas ? 'No calcular tamaños de carpetas' : 'Calcular tamaños de carpetas', icono: '⚖', ejecutar: ajustar('tamanosCarpetas') },
-    { nombre: 'Panel de vista previa', icono: '◧', atajo: 'Alt+P', ejecutar: () => $('#b-previa').click() },
+    { nombre: 'Panel de vista previa', icono: '◧', atajo: atajoDe('previa'), ejecutar: () => $('#b-previa').click() },
     { nombre: 'Personalizar apariencia', icono: '⚙', ejecutar: () => $('#b-ajustes').click() },
-    { nombre: 'Actualizar', icono: '⟳', atajo: 'F5', ejecutar: () => void p.recargar() },
+    { nombre: 'Personalizar atajos de teclado…', icono: '⌨', ejecutar: () => abrirAtajos() },
+    { nombre: 'Plugins…', icono: '🧩', ejecutar: () => abrirPlugins() },
+    { nombre: a.vim ? 'Desactivar el modo Vim' : 'Activar el modo Vim', icono: '⌨', ejecutar: ajustar('vim') },
+    { nombre: 'Actualizar', icono: '⟳', atajo: atajoDe('recargar'), ejecutar: () => void p.recargar() },
     { nombre: 'Fijar esta carpeta en el lateral', icono: '📌', ejecutar: () => fijar([p.ruta]) },
-    { nombre: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', ejecutar: () => void abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta]) },
-    { nombre: 'Terminal integrada', icono: '>_', atajo: 'Ctrl+`', ejecutar: () => alternarTerminal() },
+    { nombre: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), ejecutar: () => void abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta]) },
+    { nombre: 'Terminal integrada', icono: '>_', atajo: atajoDe('terminal'), ejecutar: () => alternarTerminal() },
     { nombre: 'Limpiar proyectos (node_modules, target…)', icono: '🧹', ejecutar: () => abrirLimpieza(p.ruta) },
     { nombre: 'Historial de versiones de esta carpeta', icono: '🕘', ejecutar: () => abrirHistorialCarpeta(p.ruta) },
     { nombre: 'Nueva bóveda cifrada', icono: '🔐', ejecutar: () => crearBoveda(p.ruta) },
@@ -254,6 +298,7 @@ async function arrancar(): Promise<void> {
   iniciarOrganizar($('#organizar'));
   iniciarTerminal($('#terminal'));
   void refrescarVersionadas();
+  void refrescarPlugins();
   void iniciarHerramientas();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();

@@ -1,4 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
+import type { InfoPlugin, ManifiestoPlugin, ResultadoPlugin } from './tipos';
 import type { Avance, AvanceVersiones, CarpetaVersionada, ContenidoBoveda, PerfilSync, PlanSync, ResumenSync, TextoVersion, Version } from './tipos';
 import type { AvanceProyectos, Config, DiffGit, Editor, EstadoGit, Proyecto, SeguirTerminal, Terminal } from './tipos';
 import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
@@ -147,6 +148,14 @@ export const api = {
   planificarSincronizacion: (perfil: PerfilSync) => llamar<PlanSync>('planificar_sincronizacion', { perfil }),
   ejecutarSincronizacion: (perfil: PerfilSync, elegidas: string[], avance: (a: Avance) => void) =>
     llamar<ResumenSync>('ejecutar_sincronizacion', { perfil, elegidas, avance: canal(avance) }),
+  // Fase 8: plugins.
+  plugins: () => llamar<InfoPlugin[]>('plugins'),
+  revisarPlugin: (carpeta: string) => llamar<ManifiestoPlugin>('revisar_plugin', { carpeta }),
+  instalarPlugin: (carpeta: string) => llamar<InfoPlugin[]>('instalar_plugin', { carpeta }),
+  activarPlugin: (id: string, activo: boolean) => llamar<InfoPlugin[]>('activar_plugin', { id, activo }),
+  desinstalarPlugin: (id: string) => llamar<InfoPlugin[]>('desinstalar_plugin', { id }),
+  ejecutarPlugin: (id: string, accion: string, rutas: string[], carpeta: string) => llamar<ResultadoPlugin>('ejecutar_plugin', { id, accion, rutas, carpeta }),
+  aplicarNombres: (pares: [string, string][]) => llamar<number>('aplicar_nombres', { pares }),
   leerConfig: () => llamar<Config>('leer_config'),
   guardarConfig: (config: Config) => llamar<void>('guardar_config', { config }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),

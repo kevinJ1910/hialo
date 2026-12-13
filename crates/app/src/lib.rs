@@ -6,6 +6,7 @@
 mod herramientas;
 mod miniaturas;
 mod organizar;
+mod plugins;
 mod previa;
 mod registro;
 mod seguridad;
@@ -507,6 +508,8 @@ pub fn run() {
             app.manage(seguridad::EstadoVersiones::new(versiones));
             seguridad::iniciar_versiones(&app.state::<seguridad::EstadoVersiones>());
             seguridad::iniciar_bovedas(app.handle());
+            // Plugins WASM instalados (fase 8).
+            app.manage(Arc::new(plugins::EstadoPlugins::iniciar(estado.rutas.as_ref().map(|r| r.datos.join("plugins")))));
             let manejador = app.handle().clone();
             let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
                 let textos: Vec<String> = carpetas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
@@ -648,6 +651,13 @@ pub fn run() {
             seguridad::borrar_sincronizacion,
             seguridad::planificar_sincronizacion,
             seguridad::ejecutar_sincronizacion,
+            plugins::plugins,
+            plugins::revisar_plugin,
+            plugins::instalar_plugin,
+            plugins::activar_plugin,
+            plugins::desinstalar_plugin,
+            plugins::ejecutar_plugin,
+            plugins::aplicar_nombres,
             nueva_ventana,
             leer_config,
             guardar_config,

@@ -1,5 +1,7 @@
 // Un panel del explorador: pestañas propias, barra de navegación, filtros y lista de archivos.
 // Puede haber varios paneles en la ventana (vista dividida).
+import { atajoDe } from './atajos';
+import { accionesDePlugins } from './componentes/Plugins';
 import { api, urlMiniatura } from './api';
 import { abrirMapaUso } from './componentes/MapaUso';
 import { abrirDiff, abrirEnEditor, abrirLimpieza, menuRama, MARCADORES_PROYECTO, LETRA_GIT, NOMBRE_CAMBIO, NOMBRE_TIPO } from './componentes/Desarrollo';
@@ -773,10 +775,11 @@ export class Panel {
       items.push({ texto: 'Fijar en el lateral', icono: '📌', accion: () => fijar(dirs.map((d) => d.ruta)) });
     }
     if (this.tab.busqueda && una) items.push({ texto: 'Abrir ubicación', icono: '📂', accion: () => void this.ir(padreDe(una.ruta)) });
-    items.push('-', { texto: 'Copiar', icono: '⧉', atajo: 'Ctrl+C', accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: 'Ctrl+X', accion: () => this.copiar(true) });
+    items.push('-', { texto: 'Copiar', icono: '⧉', atajo: atajoDe('copiar'), accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: atajoDe('cortar'), accion: () => this.copiar(true) });
     if (una?.es_dir && estado.portapapeles) items.push({ texto: 'Pegar dentro', icono: '📋', accion: () => this.pegar(una.ruta) });
-    if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: 'F2', accion: () => this.renombrar() });
-    items.push('-', { texto: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', accion: () => void abrirEnEditor(sel.map((e) => e.ruta)) });
+    if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: atajoDe('renombrar'), accion: () => this.renombrar() });
+    else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: atajoDe('renombrar'), accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
+    items.push('-', { texto: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), accion: () => void abrirEnEditor(sel.map((e) => e.ruta)) });
     const cambio = una && !una.es_dir && this.git && !this.tab.busqueda ? this.git.cambios[una.nombre] : undefined;
     if (una && cambio && cambio !== 'ignorado') items.push({ texto: 'Ver cambios (Git)…', icono: '±', accion: () => abrirDiff(una.ruta) });
     if (una?.es_dir) items.push({ texto: 'Abrir terminal aquí', icono: '>_', accion: () => abrirTerminal(una.ruta) });
@@ -787,7 +790,8 @@ export class Panel {
         items.push({ texto: `Cifrar en «${nombreDe(b).replace(/\.boveda$/, '')}»…`, icono: '🔒', accion: () => abrirBoveda(b, rutas) });
       items.push({ texto: 'Cifrar en una bóveda nueva…', icono: '🔐', accion: () => crearBoveda(this.ruta, rutas) });
     }
-    else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: 'F2', accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
+    const extras = accionesDePlugins(sel, this.ruta);
+    if (extras.length) items.push('-', ...extras);
     items.push('-', { texto: 'Etiquetas y colecciones…', icono: '🏷', accion: () => abrirEtiquetar(x, y, sel.map((e) => e.ruta), this.marcasFilas) });
     const coleccion = esVirtual(this.ruta) ? org.marcas.get(idDeRuta(this.ruta)) : undefined;
     if (coleccion)
@@ -796,39 +800,39 @@ export class Panel {
         icono: '✕',
         accion: () => void api.marcar(sel.map((e) => e.ruta), coleccion.id, false).then(() => bus.emit('marcas', null)),
       });
-    items.push('-', { texto: 'Eliminar', icono: '🗑', atajo: 'Supr', peligro: true, accion: () => this.eliminar() });
+    items.push('-', { texto: 'Eliminar', icono: '🗑', atajo: atajoDe('eliminar'), peligro: true, accion: () => this.eliminar() });
     menu(x, y, items);
   }
 
   menuFondo(x: number, y: number): void {
     const h = historial();
     const deshacerItems: ItemMenu[] = [
-      ...(h.deshacer ? [{ texto: `Deshacer ${h.deshacer}`, icono: '↶', atajo: 'Ctrl+Z', accion: () => void deshacer() }] : []),
-      ...(h.rehacer ? [{ texto: `Rehacer ${h.rehacer}`, icono: '↷', atajo: 'Ctrl+Y', accion: () => void rehacer() }] : []),
+      ...(h.deshacer ? [{ texto: `Deshacer ${h.deshacer}`, icono: '↶', atajo: atajoDe('deshacer'), accion: () => void deshacer() }] : []),
+      ...(h.rehacer ? [{ texto: `Rehacer ${h.rehacer}`, icono: '↷', atajo: atajoDe('rehacer'), accion: () => void rehacer() }] : []),
     ];
     menu(x, y, [
       ...deshacerItems,
       ...(deshacerItems.length ? (['-'] as ItemMenu[]) : []),
-      { texto: 'Nueva carpeta', icono: '＋', atajo: 'Ctrl+Shift+N', accion: () => void this.nuevaCarpeta() },
-      { texto: 'Pegar', icono: '📋', atajo: 'Ctrl+V', accion: () => this.pegar() },
+      { texto: 'Nueva carpeta', icono: '＋', atajo: atajoDe('nuevaCarpeta'), accion: () => void this.nuevaCarpeta() },
+      { texto: 'Pegar', icono: '📋', atajo: atajoDe('pegar'), accion: () => this.pegar() },
       '-',
       ...(['lista', 'cuadricula', 'galeria'] as Vista[])
         .filter((v) => v !== this.tab.vista)
         .map((v) => ({ texto: `Ver como ${NOMBRE_VISTA[v]}`, icono: ICONO_VISTA[v], accion: () => this.cambiarVista(v) })),
       { texto: 'Filtrar y ordenar…', icono: '⚲', accion: () => abrirFiltros(this, this.$('.a-filtros')) },
       { texto: 'Fijar esta carpeta en el lateral', icono: '📌', accion: () => fijar([this.ruta]) },
-      { texto: 'Mapa de uso de disco', icono: '◩', atajo: 'Ctrl+Shift+M', accion: () => void abrirMapaUso(this.ruta) },
+      { texto: 'Mapa de uso de disco', icono: '◩', atajo: atajoDe('mapa'), accion: () => void abrirMapaUso(this.ruta) },
       { texto: 'Buscar duplicados aquí…', icono: '⧉', accion: () => abrirDuplicados(this.ruta) },
       { texto: 'Reglas para esta carpeta…', icono: '⚙', accion: () => abrirReglas(this.ruta) },
       '-',
-      { texto: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', accion: () => void abrirEnEditor([this.ruta]) },
-      { texto: 'Abrir terminal aquí', icono: '>_', atajo: 'Ctrl+`', accion: () => abrirTerminal(this.ruta) },
+      { texto: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), accion: () => void abrirEnEditor([this.ruta]) },
+      { texto: 'Abrir terminal aquí', icono: '>_', atajo: atajoDe('terminal'), accion: () => abrirTerminal(this.ruta) },
       { texto: 'Limpiar proyectos…', icono: '🧹', accion: () => abrirLimpieza(this.ruta) },
       '-',
       { texto: 'Historial de versiones…', icono: '🕘', accion: () => abrirHistorialCarpeta(this.ruta) },
       { texto: 'Nueva bóveda cifrada…', icono: '🔐', accion: () => crearBoveda(this.ruta) },
       { texto: 'Sincronizar con otra unidad…', icono: '⇄', accion: () => abrirSincronizacion(this.ruta) },
-      { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
+      { texto: 'Actualizar', icono: '⟳', atajo: atajoDe('recargar'), accion: () => void this.recargar() },
     ]);
   }
 
@@ -869,7 +873,7 @@ export class Panel {
         { texto: 'Fijar carpeta en el lateral', icono: '📌', accion: () => fijar([t.ruta]) },
         '-',
         { texto: 'Cerrar las demás', icono: '✕', accion: () => { this.pestanas = [t]; this.activa = 0; void this.activarPestana(0); } },
-        { texto: 'Cerrar', icono: '✕', atajo: 'Ctrl+W', accion: () => this.cerrarPestana(i) },
+        { texto: 'Cerrar', icono: '✕', atajo: atajoDe('cerrarPestana'), accion: () => this.cerrarPestana(i) },
       ]);
     };
 

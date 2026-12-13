@@ -47,6 +47,10 @@
 
       <aside id="ajustes" class="lado ajustes cerrado">
         <h3>Personalización</h3>
+        <label>Temas
+          <div class="temas" id="s-temas"></div>
+          <div class="fila-temas"><button id="s-exportar" class="boton-sec">Exportar tema</button><button id="s-importar" class="boton-sec">Importar tema…</button><input type="file" id="s-archivo-tema" accept=".json,application/json" class="oculto"></div>
+        </label>
         <label>Tema
           <div class="seg" id="s-tema"><button data-v="oscuro">Oscuro</button><button data-v="claro">Claro</button><button data-v="auto">Sistema</button></div>
         </label>
@@ -66,6 +70,11 @@
         <label class="interruptor"><input type="checkbox" id="s-miniaturas"><span></span>Miniaturas de imágenes</label>
         <label class="interruptor"><input type="checkbox" id="s-ocultos"><span></span>Mostrar archivos ocultos</label>
         <button id="s-reset" class="boton-sec">Restablecer</button>
+        <h3 class="sub-ajustes">Teclado</h3>
+        <label class="interruptor"><input type="checkbox" id="s-vim"><span></span>Modo Vim (j/k, gg, yy, dd…)</label>
+        <button id="s-atajos" class="boton-sec">Personalizar atajos…</button>
+        <h3 class="sub-ajustes">Plugins</h3>
+        <button id="s-plugins" class="boton-sec">Gestionar plugins…</button>
         <h3 class="sub-ajustes">Herramientas</h3>
         <label>Editor para «Abrir en mi editor»
           <select id="s-editor"></select>
@@ -86,6 +95,7 @@
   <div id="tareas"></div>
   <div id="paleta"></div>
   <div id="aviso" class="aviso oculto"></div>
+  <div id="vim" class="vim oculto" title="Modo Vim activo (Ajustes › Teclado)"></div>
   <div id="rapida"></div>
   <div id="mapa"></div>
   <script type="module" src="/src/main.ts"></script>

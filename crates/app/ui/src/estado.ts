@@ -17,11 +17,15 @@ export interface Ajustes {
   miniaturas: boolean;
   ocultos: boolean;
   previa: boolean;
+  /** Modo Vim: j/k, gg, yy, dd… en la lista (ver atajos.ts). */
+  vim: boolean;
+  /** Colores propios de un tema importado (variables CSS validadas, ver temas.ts). */
+  colores: Record<string, string> | null;
 }
 
 export const PREDETERMINADOS: Ajustes = {
   tema: 'oscuro', acento: '#6c7bff', superficie: 'grafito', radio: 12, densidad: 'normal', anim: true,
-  tamanosCarpetas: true, miniaturas: true, ocultos: false, previa: false,
+  tamanosCarpetas: true, miniaturas: true, ocultos: false, previa: false, vim: false, colores: null,
 };
 
 const leer = <T>(k: string, def: T): T => {
