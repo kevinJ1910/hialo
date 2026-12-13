@@ -27,10 +27,18 @@ En la app real (compilación de depuración, Linux) el registro muestra `adelant
 En la app real, buscar «contsep» encuentra `contrato_septiembre.pdf` con las letras resaltadas, y la búsqueda en contenido
 de «presupuesto» devuelve el fragmento resaltado de un `.md`.
 
+## Fase 3 (13-dic-2026)
+
+| Medición | Resultado |
+| --- | --- |
+| `uso_100k/analizar`: mapa de uso de 100.000 archivos en 1.000 carpetas (caché del sistema caliente) | **39,4 ms** |
+| `uso_100k/vista`: preparar la vista de dos niveles que recibe la interfaz | 0,22 ms |
+
 Cómo repetirlo:
 
 ```
 cargo bench -p hialo-core --bench listado
 cargo bench -p hialo-indexer --bench busqueda
+cargo bench -p hialo-core --bench uso
 HIALO_LOG=debug npm run tauri dev   # tiempos de adelanto y listado en el registro
 ```

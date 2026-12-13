@@ -78,6 +78,8 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | nucleo-matcher | puntuación difusa de nombres con posiciones para resaltar (D-016) | indexer |
 | tantivy | índice invertido para buscar dentro de archivos (D-017) | indexer |
 | pdf-extract | texto de PDF para el índice de contenido, aislado con `catch_unwind` (D-017) | indexer |
+| pulldown-cmark | Markdown a HTML para la vista previa, sin HTML crudo (D-019) | app |
+| syntect (sin oniguruma) | resaltado de sintaxis en Rust con el paquete de lenguajes de Sublime (D-019) | app |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -130,3 +132,23 @@ de release pasa a `panic = "unwind"`: un PDF roto no puede cerrar la aplicación
 Ctrl+K (o Ctrl+Shift+P) abre una paleta con tres secciones: acciones, lugares (lateral y recientes) y archivos del índice.
 El filtro de acciones y lugares es difuso en la interfaz; los archivos se piden a Rust (`buscar_indice`). Cada acción es una
 función ya existente, así la paleta no duplica lógica.
+
+## D-019 · Vista previa generada en Rust y sin HTML del archivo (fase 3)
+
+Markdown (`pulldown-cmark`) y código (`syntect` con `regex-fancy`, sin dependencias en C) se convierten a HTML en Rust.
+El HTML que trae un archivo se muestra como texto, los enlaces solo admiten `http`, `https`, `mailto` y anclas, y las
+imágenes remotas se convierten en enlaces (cargarlas avisaría a un tercero de que se abrió el archivo). La interfaz inserta
+ese HTML ya saneado. Se leen como mucho 256 KB y se resalta hasta 128 KB. PDF, audio y video usan el visor de WebView2 y las
+etiquetas `<audio>`/`<video>` con el protocolo `asset://`: no se añade pdf.js ni reproductores.
+
+## D-020 · Galería como tercera vista de la lista virtual (fase 3)
+
+La galería reutiliza `ListaVirtual` con celdas más grandes y siempre con miniaturas, que ya se generan en Rust y se guardan
+en disco. No hay una segunda implementación de la cuadrícula.
+
+## D-021 · Mapa de uso de disco con árbol compacto (fase 3)
+
+`hialo_core::uso` recorre la carpeta en paralelo y guarda todas las subcarpetas pero solo los 48 archivos más grandes de cada
+una; el resto se suma. Así explorar el mapa (entrar, subir) no vuelve a leer el disco y la memoria no crece con el número de
+archivos. A la interfaz se manda una vista podada de dos niveles (máximo 150 y 60 elementos, «Otros» para lo menor al 0,05 %)
+y el diseño «squarified» se calcula en TypeScript. Enviar a la papelera desde el mapa usa la cola normal: se puede deshacer.

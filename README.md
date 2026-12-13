@@ -19,7 +19,9 @@
 - **Búsqueda instantánea** con índice persistente: búsqueda difusa por nombre (menos de 30 ms en un millón de archivos) con las letras resaltadas, filtros por extensión y carpeta, y orden por relevancia.
 - **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados (botón «Aa» en la búsqueda).
 - **Paleta de comandos** (Ctrl+K): acciones, lugares y archivos en un solo cuadro.
-- **Vista previa** (Alt+P) con imagen, dimensiones o texto, **vista rápida** con Espacio y **miniaturas** generadas por Rust.
+- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio, ← y → para recorrer): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
+- **Galería** con miniaturas grandes generadas por Rust y guardadas en caché.
+- **Mapa de uso de disco** (Ctrl+Shift+M): treemap interactivo para ver qué ocupa más, entrar en carpetas y enviar a la papelera desde ahí.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento
@@ -42,6 +44,7 @@
 | Espacio / Alt+P | Vista rápida / panel de vista previa |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | Ctrl+K | Paleta de comandos |
+| Ctrl+Shift+M | Mapa de uso de disco |
 | F5 | Actualizar |
 
 ## Desarrollo
