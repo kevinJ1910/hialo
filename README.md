@@ -11,6 +11,11 @@
 - **Filtros**: por tipo, tamaño, fecha de modificación y nombre, y orden por nombre, fecha, tamaño o tipo.
 - **Carpetas fijadas** en el lateral: arrástralas a la sección *Fijados* o usa «Fijar en el lateral»; se reordenan arrastrando.
 - **Arrastrar y soltar**: entre carpetas, paneles, el lateral, la ruta o las pestañas (Ctrl para copiar), y **desde otras aplicaciones** hacia Hialo (como el Explorador: en la misma unidad mueve, entre unidades copia).
+- **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) para copiar, mover, renombrar, crear y eliminar. Nada se borra de forma definitiva: eliminar va a la papelera y deshacerlo la restaura.
+- **Operaciones en segundo plano** con progreso, pausa y cancelación; la ventana nunca se bloquea.
+- **Carpetas enormes**: las primeras 2.000 entradas aparecen en unos 20 ms aunque la carpeta tenga 100.000 archivos.
+- **Refresco automático** cuando otra aplicación cambia una carpeta abierta.
+- **Agrupar** por tipo, fecha o tamaño, y **carpetas recientes** en el lateral.
 - **Búsqueda recursiva** en segundo plano, cancelable, con resultados que se pueden ordenar y filtrar.
 - **Vista previa** (Alt+P) con imagen, dimensiones o texto, **vista rápida** con Espacio y **miniaturas** generadas por Rust.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
@@ -33,6 +38,7 @@
 | Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir |
 | F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
 | Espacio / Alt+P | Vista rápida / panel de vista previa |
+| Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | F5 | Actualizar |
 
 ## Desarrollo

@@ -73,4 +73,36 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | image (sin funciones por defecto) | miniaturas | app |
 | percent-encoding | rutas en las URL del protocolo `miniatura://` | app |
 | tauri, tauri-build | ventana, IPC y empaquetado | app |
-| tempfile | carpetas temporales en pruebas | dev |
+| notify | avisos del sistema cuando cambia una carpeta abierta (D-013) | indexer |
+| solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
+| tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
+
+## D-010 · Historial de deshacer en Rust, sin borrados definitivos (fase 1)
+
+**Decisión:** cada operación se anota como una `Accion` con lo que realmente hizo (pares origen → destino). Deshacer una copia la envía a la papelera; deshacer una eliminación la restaura desde la papelera del sistema (`trash::os_limited`, disponible en Windows y Linux).
+
+**Motivo:** cumplir la regla de «nunca una operación destructiva sin papelera y sin poder deshacer». Se prueba con `proptest`: cualquier secuencia de copiar, mover, renombrar, crear y eliminar se deshace por completo y se rehace igual.
+
+## D-011 · Cola de operaciones con un hilo por tarea (fase 1)
+
+**Motivo:** copiar o mover varias cosas a la vez es lo que hace el Explorador, y un hilo por tarea es simple. Los archivos de más de 4 MB se copian por bloques de 1 MB para poder pausar y cancelar a mitad; los pequeños usan la copia del sistema (más rápida y conserva atributos). Si se cancela, lo ya hecho queda en el historial y se puede deshacer.
+
+## D-012 · Adelanto de carpetas grandes (fase 1)
+
+**Decisión:** si una carpeta no está en caché, Rust lee las primeras 2.000 entradas, las ordena y las envía por un `tauri::ipc::Channel` antes de terminar de leer el resto.
+
+**Motivo:** la meta es pintar algo en < 100 ms con 100.000 archivos. Ordenar todo exige leerlo todo; el adelanto llena la pantalla mientras tanto (medido: 22 ms).
+
+## D-013 · Vigilancia con `notify` solo de las carpetas abiertas (fase 1)
+
+**Motivo:** refrescar cuando otra app cambia algo sin vigilar el disco entero. Se vigila sin recursión la carpeta que muestra cada panel y los eventos se agrupan 250 ms. El índice de la fase 2 usará la vigilancia recursiva.
+
+## D-014 · Migración a SolidJS por componentes (fase 1)
+
+**Decisión:** los componentes nuevos se escriben en SolidJS (el primero: el panel de tareas). La lista virtual y el panel siguen en TypeScript sin framework hasta la fase 3, donde se rehace la vista con la galería y la vista previa.
+
+**Motivo:** la lista virtual ya cumple las metas y reescribirla ahora no aporta; así la migración no frena funciones nuevas.
+
+## D-015 · Agrupar en la interfaz (fase 1)
+
+**Motivo:** agrupar por fecha necesita la zona horaria local («hoy», «esta semana»), que conoce el navegador. Se hace con un orden estable sobre la lista ya ordenada por Rust, así dentro de cada grupo se respeta el orden elegido. Cuesta unos milisegundos incluso con 100.000 entradas.

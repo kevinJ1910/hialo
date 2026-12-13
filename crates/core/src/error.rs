@@ -8,7 +8,7 @@ use std::io;
 /// Errores que pueden ocurrir en las operaciones del núcleo.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("{0}")]
+    #[error("{}", mensaje_io(.0))]
     Io(#[from] io::Error),
     #[error("Nombre no válido")]
     NombreInvalido,
@@ -30,5 +30,36 @@ pub enum Error {
     Config(String),
 }
 
+/// Mensaje en español para los errores de disco más comunes; el resto se muestra tal cual.
+fn mensaje_io(e: &io::Error) -> String {
+    use io::ErrorKind::*;
+    let m = match e.kind() {
+        PermissionDenied => "No tienes permiso para acceder a esta ubicación",
+        NotFound => "No se encontró el archivo o la carpeta (¿se movió o se desconectó la unidad?)",
+        AlreadyExists => "Ya existe un elemento con ese nombre",
+        StorageFull => "No queda espacio en el disco",
+        ReadOnlyFilesystem => "La unidad es de solo lectura",
+        DirectoryNotEmpty => "La carpeta no está vacía",
+        InvalidFilename => "El nombre o la ruta no son válidos (¿demasiado larga?)",
+        ResourceBusy => "El archivo está en uso por otro programa",
+        CrossesDevices => "No se puede mover directamente entre unidades",
+        _ => return e.to_string(),
+    };
+    m.to_string()
+}
+
 /// Atajo para `Result<T, Error>`.
 pub type Resultado<T> = Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mensajes_en_espanol() {
+        let e: Error = io::Error::from(io::ErrorKind::PermissionDenied).into();
+        assert_eq!(e.to_string(), "No tienes permiso para acceder a esta ubicación");
+        let e: Error = io::Error::other("otro").into();
+        assert_eq!(e.to_string(), "otro");
+    }
+}
