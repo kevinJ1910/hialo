@@ -25,6 +25,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 parking_lot = "0.12"
 rayon = "1"
 jwalk = "0.8"
+rusqlite = { version = "0.44", features = ["bundled"] }
+nucleo-matcher = "0.3"
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 toml = "0.9"
 directories = "6"

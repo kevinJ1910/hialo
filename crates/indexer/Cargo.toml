@@ -11,11 +11,20 @@ repository.workspace = true
 hialo-core.workspace = true
 jwalk.workspace = true
 notify.workspace = true
+rusqlite.workspace = true
+nucleo-matcher.workspace = true
+rayon.workspace = true
+serde.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "busqueda"
+harness = false
 
 [lints]
 workspace = true

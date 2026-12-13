@@ -4,4 +4,6 @@
 //! persistente (SQLite + `notify`), la búsqueda difusa con `nucleo` y la búsqueda en contenido con `tantivy`.
 
 pub mod busqueda;
+pub mod indice;
+pub mod servicio;
 pub mod vigilancia;
