@@ -1,6 +1,6 @@
-# Explorador
+# Hialo
 
-Explorador de archivos para Windows hecho en **Rust** con **Tauri 2**: núcleo nativo rápido y una interfaz con estilo *liquid glass* (cristal translúcido, esquinas redondeadas, burbujas animadas) y mucha personalización.
+**Hialo** (del griego *hyalos*, vidrio) es un explorador de archivos para Windows hecho en **Rust** con **Tauri 2**: núcleo nativo rápido y una interfaz con estilo *liquid glass* (cristal translúcido, esquinas redondeadas, burbujas animadas) y mucha personalización.
 
 ## Características
 

@@ -1,5 +1,5 @@
 [package]
-name = "explorador"
+name = "hialo"
 version = "0.1.0"
 description = "Explorador de archivos moderno con efecto liquid glass"
 edition = "2021"
