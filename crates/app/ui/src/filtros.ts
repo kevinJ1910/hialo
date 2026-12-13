@@ -43,7 +43,7 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
     const t = panel.tab, f = t.filtro;
     p.innerHTML = `
       <h5>Ordenar por</h5>
-      <div class="seg">${ORDENES.map(([k, n]) => `<button data-orden="${k}" class="${t.orden === k ? 'on' : ''}">${n}</button>`).join('')}
+      <div class="seg">${(t.busqueda ? [['relevancia', 'Relevancia'] as [Orden, string], ...ORDENES] : ORDENES).map(([k, n]) => `<button data-orden="${k}" class="${(t.busqueda ? (t.ordenBusqueda ?? 'relevancia') : t.orden) === k ? 'on' : ''}">${n}</button>`).join('')}
         <button data-dir title="Invertir orden">${t.asc ? '↑ Asc.' : '↓ Desc.'}</button></div>
       <h5>Agrupar por</h5>
       <div class="seg">${AGRUPACIONES.map(([k, n]) => `<button data-agrupar="${k}" class="${(t.agrupar ?? 'nada') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -57,8 +57,11 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
       <div class="rango"><input type="date" data-k="desde" value="${aFecha(f.desde)}"><span>–</span><input type="date" data-k="hasta" value="${aFecha(f.hasta)}"></div>
       <h5>El nombre contiene</h5>
       <input type="text" data-k="texto" placeholder="Filtrar esta carpeta…" value="" spellcheck="false">
+      <div class="rango"><input type="text" data-k="extensiones" placeholder="Extensiones: pdf, docx" spellcheck="false"><input type="text" data-k="carpeta" placeholder="En carpeta…" spellcheck="false"></div>
       <div class="pie"><button class="limpiar">Quitar filtros</button><button class="cerrar">Listo</button></div>`;
     $<HTMLInputElement>('[data-k=texto]', p).value = f.texto;
+    $<HTMLInputElement>('[data-k=extensiones]', p).value = (f.extensiones ?? []).join(', ');
+    $<HTMLInputElement>('[data-k=carpeta]', p).value = f.carpeta ?? '';
     // Marcar el periodo de fecha que coincide exactamente con el filtro actual.
     FECHAS.forEach(([, fn], i) => {
       const [a, b] = fn();
@@ -76,7 +79,10 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!b) return;
     const f = panel.tab.filtro;
-    if (b.dataset.orden) panel.ordenar(b.dataset.orden as Orden, panel.tab.orden === b.dataset.orden ? panel.tab.asc : undefined);
+    if (b.dataset.orden) {
+      const actual = panel.tab.busqueda ? (panel.tab.ordenBusqueda ?? 'relevancia') : panel.tab.orden;
+      panel.ordenar(b.dataset.orden as Orden, actual === b.dataset.orden ? panel.tab.asc : undefined);
+    }
     else if (b.dataset.agrupar) panel.agruparPor(b.dataset.agrupar as Agrupar);
     else if (b.hasAttribute('data-dir')) panel.ordenar(panel.tab.orden, !panel.tab.asc);
     else if (b.dataset.tipo) {
@@ -95,10 +101,12 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
   p.oninput = (e) => {
     const i = e.target as HTMLInputElement, k = i.dataset.k;
     if (k === 'texto') panel.aplicarFiltro({ texto: i.value });
+    else if (k === 'carpeta') panel.aplicarFiltro({ carpeta: i.value.trim() });
+    else if (k === 'extensiones') panel.aplicarFiltro({ extensiones: i.value.split(/[\s,;]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean) });
     else if (k === 'tam_min' || k === 'tam_max') panel.aplicarFiltro({ [k]: deMB(i.value) });
     else if (k === 'desde' || k === 'hasta') panel.aplicarFiltro({ [k]: deFecha(i.value, k === 'hasta') });
     $$('.chips-sel button.on', p).forEach((b) => {
-      if (k !== 'texto' && (b.dataset.tam || b.dataset.fecha)) b.classList.remove('on');
+      if (k !== 'texto' && k !== 'extensiones' && k !== 'carpeta' && (b.dataset.tam || b.dataset.fecha)) b.classList.remove('on');
     });
   };
   p.onkeydown = (e) => {

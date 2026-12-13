@@ -80,6 +80,8 @@ function filtrar(v: Entrada[], c: Consulta): Entrada[] {
       if ((f.tam_min != null && e.tamano < f.tam_min) || (f.tam_max != null && e.tamano > f.tam_max)) return false;
     }
     if ((f.desde != null && e.modificado < f.desde) || (f.hasta != null && e.modificado > f.hasta)) return false;
+    if (f.extensiones?.length && !f.extensiones.includes(e.extension)) return false;
+    if (f.carpeta && !e.ruta.toLowerCase().slice(0, e.ruta.length - e.nombre.length).includes(f.carpeta.toLowerCase())) return false;
     return !t || e.nombre.toLowerCase().includes(t);
   });
 }
@@ -190,7 +192,8 @@ class Simulacion {
         const rec = (ruta: string, n: Nodo) =>
           n.hijos?.forEach((h, k) => {
             const r = unir(ruta, k);
-            if (k.toLowerCase().includes(q)) res.push(entrada(r, k, h, this.tamanos));
+            const pos = k.toLowerCase().indexOf(q);
+            if (pos >= 0) res.push({ ...entrada(r, k, h, this.tamanos), coincide: [...q].map((_, i) => pos + i) });
             rec(r, h);
           });
         rec(a.ruta, nodo(a.ruta) ?? raiz);

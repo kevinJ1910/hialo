@@ -21,6 +21,9 @@ pub struct Entrada {
     /// Nombre en minúsculas, precalculado para ordenar y filtrar rápido.
     #[serde(skip)]
     pub clave: String,
+    /// En resultados de búsqueda: posiciones del nombre que coinciden, para resaltarlas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coincide: Option<Vec<u32>>,
 }
 
 #[derive(Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -86,6 +89,7 @@ pub fn entrada_con_meta(path: &Path, meta: &fs::Metadata) -> Entrada {
         nombre,
         es_dir,
         extension,
+        coincide: None,
     }
 }
 

@@ -19,6 +19,8 @@ pub enum Orden {
     Modificado,
     Tamano,
     Tipo,
+    /// Orden de llegada (relevancia de la búsqueda difusa).
+    Relevancia,
 }
 
 #[derive(Deserialize, Default, Clone, Debug)]
@@ -33,6 +35,10 @@ pub struct Filtro {
     pub hasta: Option<u64>,
     /// Filtra por nombre (contiene, sin distinguir mayúsculas).
     pub texto: String,
+    /// Extensiones admitidas, en minúsculas y sin punto. Vacío = todas.
+    pub extensiones: Vec<String>,
+    /// La carpeta que contiene el elemento incluye este texto (útil en resultados de búsqueda).
+    pub carpeta: String,
 }
 
 impl Filtro {
@@ -58,6 +64,15 @@ impl Filtro {
         }
         if self.desde.is_some_and(|d| e.modificado < d) || self.hasta.is_some_and(|h| e.modificado > h) {
             return false;
+        }
+        if !self.extensiones.is_empty() && !self.extensiones.iter().any(|x| x.trim_start_matches('.').eq_ignore_ascii_case(&e.extension)) {
+            return false;
+        }
+        if !self.carpeta.is_empty() {
+            let padre = std::path::Path::new(&e.ruta).parent().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if !padre.contains(&self.carpeta.to_lowercase()) {
+                return false;
+            }
         }
         texto_min.is_empty() || e.clave.contains(texto_min)
     }
@@ -157,11 +172,14 @@ pub fn invalidar(rutas: &[PathBuf]) {
 }
 
 pub fn ordenar(v: &mut [Entrada], orden: Orden, asc: bool) {
+    if orden == Orden::Relevancia {
+        return;
+    }
     let cmp = |a: &Entrada, b: &Entrada| {
         // Las carpetas siempre van primero, como en el Explorador de Windows.
         b.es_dir.cmp(&a.es_dir).then_with(|| {
             let o = match orden {
-                Orden::Nombre => std::cmp::Ordering::Equal,
+                Orden::Nombre | Orden::Relevancia => std::cmp::Ordering::Equal,
                 Orden::Modificado => a.modificado.cmp(&b.modificado),
                 Orden::Tamano => a.tamano.cmp(&b.tamano),
                 Orden::Tipo => a.tipo.cmp(&b.tipo).then_with(|| a.extension.cmp(&b.extension)),
@@ -302,6 +320,12 @@ mod tests {
         let f = Filtro { tipos: vec![Tipo::Imagen], tam_min: Some(1000), ..Default::default() };
         let r: Vec<_> = v.iter().filter(|e| f.acepta(e, "")).map(|e| e.nombre.as_str()).collect();
         assert_eq!(r, ["grande.png"]);
+        let f = Filtro { extensiones: vec![".PNG".into()], ..Default::default() };
+        assert_eq!(v.iter().filter(|e| f.acepta(e, "")).count(), 2);
+        let f = Filtro { carpeta: "filtro".into(), ..Default::default() };
+        assert_eq!(v.iter().filter(|e| f.acepta(e, "")).count(), 3);
+        let f = Filtro { carpeta: "otra".into(), ..Default::default() };
+        assert_eq!(v.iter().filter(|e| f.acepta(e, "")).count(), 0);
         let f = Filtro { texto: "NOTA".into(), ..Default::default() };
         assert_eq!(v.iter().filter(|e| f.acepta(e, "nota")).count(), 1);
         assert!(entrada_desde(&d.join("nota.txt")).unwrap().tipo == Tipo::Documento);

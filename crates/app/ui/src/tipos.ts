@@ -12,9 +12,11 @@ export interface Entrada {
   extension: string;
   tipo: Tipo;
   oculto: boolean;
+  /** En resultados de búsqueda: posiciones del nombre que coinciden. */
+  coincide?: number[];
 }
 
-export type Orden = 'nombre' | 'modificado' | 'tamano' | 'tipo';
+export type Orden = 'nombre' | 'modificado' | 'tamano' | 'tipo' | 'relevancia';
 
 export interface Filtro {
   tipos: Tipo[];
@@ -23,6 +25,10 @@ export interface Filtro {
   desde: number | null;
   hasta: number | null;
   texto: string;
+  /** Extensiones admitidas (sin punto). */
+  extensiones: string[];
+  /** La carpeta contenedora incluye este texto. */
+  carpeta: string;
 }
 
 export type Origen = { tipo: 'carpeta'; ruta: string } | { tipo: 'busqueda'; canal: string };
@@ -80,6 +86,8 @@ export interface Pestana {
   asc: boolean;
   filtro: Filtro;
   vista: Vista;
+  /** Orden elegido durante una búsqueda (`null` = relevancia). */
+  ordenBusqueda?: Orden | null;
   /** Agrupar por tipo, fecha o tamaño. */
   agrupar: 'nada' | 'tipo' | 'fecha' | 'tamano';
   /** Texto de la búsqueda recursiva en curso, o `null` si se muestra la carpeta. */
@@ -89,7 +97,7 @@ export interface Pestana {
   ancla: string | null;
 }
 
-export const filtroVacio = (): Filtro => ({ tipos: [], tam_min: null, tam_max: null, desde: null, hasta: null, texto: '' });
+export const filtroVacio = (): Filtro => ({ tipos: [], tam_min: null, tam_max: null, desde: null, hasta: null, texto: '', extensiones: [], carpeta: '' });
 
 export type Fase = 'en_curso' | 'pausada' | 'terminada' | 'cancelada' | 'fallida';
 

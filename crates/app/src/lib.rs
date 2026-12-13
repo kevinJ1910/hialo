@@ -12,6 +12,7 @@ use hialo_core::historial::{Accion, Resumen};
 use hialo_core::listado::{self, Consulta, Listado};
 use hialo_core::{modelo, operaciones, tamanos};
 use hialo_indexer::busqueda;
+use hialo_indexer::servicio::{EstadoIndice, Servicio};
 use hialo_indexer::vigilancia::Vigilante;
 use hialo_platform::{Acceso, Nativo, Sistema, Unidad};
 use serde::Serialize;
@@ -95,9 +96,20 @@ struct ProgresoBusqueda {
     fin: bool,
 }
 
+/// Busca por nombre bajo `ruta`. Si la carpeta está indexada la respuesta es instantánea (búsqueda
+/// difusa en el índice); si no, se recorre el disco en segundo plano.
 #[tauri::command]
-fn buscar(ventana: tauri::WebviewWindow, canal: String, ruta: String, texto: String) {
+fn buscar(ventana: tauri::WebviewWindow, indice: State<'_, Option<Arc<Servicio>>>, canal: String, ruta: String, texto: String) {
     let (app, etiqueta, c) = (ventana.app_handle().clone(), ventana.label().to_string(), canal.clone());
+    if let Some(s) = indice.inner().as_ref().filter(|s| s.cubre(Path::new(&ruta)) && s.estado().elementos > 0) {
+        let inicio = std::time::Instant::now();
+        let entradas: Vec<modelo::Entrada> = s.buscar(&texto, 10_000, Some(Path::new(&ruta))).into_iter().map(|h| h.a_entrada()).collect();
+        tracing::debug!(ms = inicio.elapsed().as_millis() as u64, n = entradas.len(), "búsqueda en el índice");
+        let encontrados = entradas.len();
+        listado::guardar_busqueda(&canal, entradas);
+        let _ = app.emit_to(&etiqueta, "busqueda", ProgresoBusqueda { canal, encontrados, fin: true });
+        return;
+    }
     busqueda::iniciar(canal, ruta, texto, move |encontrados, fin| {
         let _ = app.emit_to(&etiqueta, "busqueda", ProgresoBusqueda { canal: c.clone(), encontrados, fin });
     });
@@ -214,6 +226,11 @@ fn vigilar(vigilante: State<'_, Option<Vigilante>>, canal: String, ruta: Option<
     if let Some(v) = vigilante.inner() {
         v.mostrar(&canal, ruta.as_deref().map(Path::new));
     }
+}
+
+#[tauri::command]
+fn estado_indice(indice: State<'_, Option<Arc<Servicio>>>) -> Option<EstadoIndice> {
+    indice.inner().as_ref().map(|s| s.estado())
 }
 
 #[tauri::command]
@@ -335,6 +352,26 @@ pub fn run() {
                 tracing::warn!(error = %e, "sin vigilancia de cambios en disco");
             }
             app.manage(vigilante.ok());
+
+            // Índice de búsqueda instantánea (desactivable en config.toml).
+            let estado = app.state::<Estado>();
+            let config = estado.config.lock().map(|c| c.indice.clone()).unwrap_or_default();
+            let servicio = match (&estado.rutas, config.activado) {
+                (Some(r), true) => {
+                    let raices = if config.raices.is_empty() { app.path().home_dir().into_iter().collect() } else { config.raices };
+                    let manejador = app.handle().clone();
+                    Some(Servicio::iniciar(
+                        r.datos.join("indice.db"),
+                        raices,
+                        config.excluir,
+                        Arc::new(move |e: EstadoIndice| {
+                            let _ = manejador.emit("indice", e);
+                        }),
+                    ))
+                }
+                _ => None,
+            };
+            app.manage(servicio);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {
@@ -386,7 +423,8 @@ pub fn run() {
             reanudar_tarea,
             cancelar_tarea,
             limpiar_tareas,
-            vigilar
+            vigilar,
+            estado_indice
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultado {

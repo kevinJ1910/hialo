@@ -15,8 +15,23 @@ export function nuevaPestana(ruta: string): Pestana {
   return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', agrupar: 'nada', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
 }
 
+/** Nombre con las letras que coinciden con la búsqueda resaltadas. */
+function resaltar(e: Entrada): string {
+  if (!e.coincide?.length) return escapar(e.nombre);
+  const marcas = new Set(e.coincide);
+  let html = '', dentro = false;
+  [...e.nombre].forEach((c, i) => {
+    const m = marcas.has(i);
+    if (m !== dentro) html += m ? '<mark>' : '</mark>';
+    dentro = m;
+    html += escapar(c);
+  });
+  return dentro ? html + '</mark>' : html;
+}
+
 export const filtroActivo = (f: Filtro): number =>
-  (f.tipos.length ? 1 : 0) + (f.tam_min != null || f.tam_max != null ? 1 : 0) + (f.desde != null || f.hasta != null ? 1 : 0) + (f.texto ? 1 : 0);
+  (f.tipos.length ? 1 : 0) + (f.tam_min != null || f.tam_max != null ? 1 : 0) + (f.desde != null || f.hasta != null ? 1 : 0) + (f.texto ? 1 : 0) +
+  (f.extensiones?.length ? 1 : 0) + (f.carpeta ? 1 : 0);
 
 const HTML = `
   <div class="tira" data-tauri-drag-region><div class="pestanas"></div><button class="mas" title="Nueva pestaña (Ctrl+T)">＋</button></div>
@@ -239,7 +254,7 @@ export class Panel {
     const l = await api.consultar(
       {
         origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : { tipo: 'carpeta', ruta: t.ruta },
-        orden: t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
+        orden: t.busqueda ? (t.ordenBusqueda ?? 'relevancia') : t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
       },
       (parcial) => {
         if (!vigente()) return;
@@ -301,6 +316,7 @@ export class Panel {
     const t = this.tab;
     texto = texto.trim();
     if (!texto) return this.limpiarBusqueda();
+    if (!t.busqueda) t.ordenBusqueda = null;
     t.busqueda = texto;
     t.sel.clear();
     this.buscando = { n: 0, fin: false };
@@ -308,7 +324,7 @@ export class Panel {
     this.pintarRuta();
     this.pintarPestanas();
     void this.consultar({ animar: true, scroll: 0 });
-  }, 280);
+  }, 150);
 
   limpiarBusqueda(): void {
     const t = this.tab;
@@ -328,8 +344,10 @@ export class Panel {
   }
   ordenar(k: Orden, asc?: boolean): void {
     const t = this.tab;
-    t.asc = asc ?? (t.orden === k ? !t.asc : k === 'nombre' || k === 'tipo');
-    t.orden = k;
+    const actual = t.busqueda ? (t.ordenBusqueda ?? 'relevancia') : t.orden;
+    t.asc = asc ?? (actual === k ? !t.asc : k === 'nombre' || k === 'tipo');
+    if (t.busqueda) t.ordenBusqueda = k === 'relevancia' ? null : k;
+    else t.orden = k;
     void this.consultar();
   }
   agruparPor(modo: Agrupar): void {
@@ -366,6 +384,8 @@ export class Panel {
     if (f.desde != null || f.hasta != null)
       chips.push([`Modificado: ${f.desde ? new Date(f.desde).toLocaleDateString('es') : '…'} – ${f.hasta ? new Date(f.hasta).toLocaleDateString('es') : 'hoy'}`, { desde: null, hasta: null }]);
     if (f.texto) chips.push([`Nombre contiene «${f.texto}»`, { texto: '' }]);
+    if (f.extensiones?.length) chips.push([`Extensión: ${f.extensiones.map((x) => '.' + x).join(', ')}`, { extensiones: [] }]);
+    if (f.carpeta) chips.push([`En carpetas con «${f.carpeta}»`, { carpeta: '' }]);
     const c = this.$('.chips');
     c.innerHTML = chips.map(([t], i) => `<span class="chip" data-i="${i}">${escapar(t)}<button title="Quitar filtro">✕</button></span>`).join('') + (chips.length > 1 ? `<button class="chip-limpiar">Quitar todos</button>` : '');
     c.onclick = (e) => {
@@ -395,7 +415,7 @@ export class Panel {
     const n = el('div', 'fila');
     n.dataset.r = e.ruta;
     const mini = estado.ajustes.miniaturas && tieneMiniatura(e);
-    n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${escapar(e.nombre)}</span></div>
+    n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${resaltar(e)}</span></div>
       <div class="col-m">${fmtFecha(e.modificado)}</div><div class="col-ti">${escapar(tipoLegible(e))}</div><div class="col-t"></div>`;
     const img = n.querySelector('img');
     if (img) img.onerror = () => img.replaceWith(el('span', 'ic', icono(e)));

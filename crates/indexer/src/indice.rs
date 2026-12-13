@@ -37,6 +37,29 @@ pub struct Hallazgo {
     pub posiciones: Vec<u32>,
 }
 
+impl Hallazgo {
+    /// Convierte el resultado en una [`Entrada`] para mostrarlo, ordenarlo y filtrarlo como una carpeta.
+    pub fn a_entrada(self) -> hialo_core::modelo::Entrada {
+        let extension = if self.es_dir {
+            String::new()
+        } else {
+            Path::new(&self.nombre).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+        };
+        hialo_core::modelo::Entrada {
+            tipo: if self.es_dir { hialo_core::modelo::Tipo::Carpeta } else { hialo_core::modelo::tipo_de_extension(&extension) },
+            oculto: self.nombre.starts_with('.'),
+            tamano: if self.es_dir { None } else { Some(self.tamano) },
+            modificado: self.modificado,
+            clave: self.nombre.to_lowercase(),
+            coincide: Some(self.posiciones),
+            nombre: self.nombre,
+            ruta: self.ruta,
+            es_dir: self.es_dir,
+            extension,
+        }
+    }
+}
+
 /// Índice de nombres.
 #[derive(Debug, Default)]
 pub struct Indice {

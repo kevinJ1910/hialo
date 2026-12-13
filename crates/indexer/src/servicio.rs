@@ -188,6 +188,11 @@ impl Servicio {
         self.indice.read().buscar(consulta, limite, dentro)
     }
 
+    /// ¿Está `ruta` dentro de alguna carpeta indexada?
+    pub fn cubre(&self, ruta: &Path) -> bool {
+        self.raices.iter().any(|r| ruta.starts_with(r))
+    }
+
     pub fn estado(&self) -> EstadoIndice {
         EstadoIndice {
             elementos: self.indice.read().len(),

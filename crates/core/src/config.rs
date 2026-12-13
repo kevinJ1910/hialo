@@ -17,7 +17,31 @@ const ARCHIVO: &str = "config.toml";
 #[serde(default)]
 pub struct Config {
     pub general: General,
+    pub indice: Indice,
     pub registro: Registro,
+}
+
+/// Índice de búsqueda instantánea.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Indice {
+    pub activado: bool,
+    /// Carpetas que se indexan. Vacío = la carpeta personal.
+    pub raices: Vec<PathBuf>,
+    /// Nombres de carpeta que no se recorren.
+    pub excluir: Vec<String>,
+}
+
+impl Default for Indice {
+    fn default() -> Self {
+        Self {
+            activado: true,
+            raices: Vec::new(),
+            excluir: [".git", "node_modules", "target", "AppData", "$Recycle.Bin", "System Volume Information", ".cache", ".Trash"]
+                .map(String::from)
+                .to_vec(),
+        }
+    }
 }
 
 /// Comportamiento general del explorador.
