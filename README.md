@@ -37,6 +37,7 @@
 - **Atajos configurables** (Ajustes › Teclado): cambia cualquier atajo, con aviso de conflictos, y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
 - **Temas**: ocho temas listos (incluido alto contraste) y exportar o importar tu tema como JSON.
 - **Plugins** en WebAssembly aislado: añaden acciones al menú contextual sin acceso a archivos, red ni sistema; ver [docs/PLUGINS.md](docs/PLUGINS.md).
+- **IA con Claude** (opcional, apagada por defecto): pregunta en lenguaje natural sobre una carpeta («¿dónde están las facturas de 2024?»), pide un plan para organizarla, nombres nuevos o el resumen de un archivo. Usa tu propia clave de API, guardada en el Administrador de credenciales de Windows; solo ve las carpetas que autorices, te enseña el texto exacto antes de enviarlo, tiene un límite de gasto mensual y lo que propone lo apruebas tú (con deshacer).
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento

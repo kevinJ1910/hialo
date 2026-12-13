@@ -96,6 +96,9 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | serde_json (en core) | cabecera e índice de la bóveda y perfiles de sincronización (D-031, D-032) | core |
 | wasmtime (sin funciones por defecto: `cranelift`, `runtime`, `std`) | ejecutar plugins WebAssembly aislados, con límites de memoria e instrucciones (D-035) | plugins |
 | wat (solo pruebas) | escribir módulos de prueba en texto para las pruebas del motor de plugins (D-035) | plugins (dev) |
+| keyring-core + windows-native / apple-native / zbus-secret-service-keyring-store | guardar la clave de API en el Administrador de credenciales de Windows, el Llavero de macOS o Secret Service en Linux; el sucesor de `keyring` 3, dividido por sistema (D-036) | ai |
+| ureq (`rustls`, `platform-verifier`, `json`) | cliente HTTP síncrono y pequeño para la API de Claude; valida certificados con el almacén del sistema (D-037) | ai |
+| thiserror, parking_lot, zeroize (en ai) | errores con mensaje para la interfaz, el registro de gasto y borrar la clave de la memoria (D-036, D-038) | ai |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -299,3 +302,45 @@ nueva con 256 MiB de memoria, 1 MiB de pila y combustible (instrucciones) limita
 roto o malicioso no puede colgar la aplicación. Rendimiento: el módulo se compila una vez al
 cargarlo con Cranelift y cada ejecución tarda microsegundos más el trabajo del plugin. La guía para
 escribir plugins está en `docs/PLUGINS.md` y hay un ejemplo en `ejemplos/plugin-palabras`.
+
+## D-036 · La clave de API en el almacén del sistema y nunca en la interfaz (fase 7)
+
+La clave de Anthropic la guarda el usuario en Ajustes › IA y va directa al almacén seguro del sistema
+(`keyring-core` con el almacén nativo: Administrador de credenciales en Windows, Llavero en macOS,
+Secret Service en Linux). No se escribe en `config.toml`, en `ia.json` ni en el registro, y ningún
+comando la devuelve a la interfaz: solo se puede guardar, borrar, probar o preguntar si existe. Al
+leerla se envuelve en `Zeroizing` y se descarta tras la petición. «Probar» llama a `GET /v1/models`,
+que no cuesta nada. Se usa la clave del usuario (y no un servidor intermedio de Hialo) para que nada
+pase por terceros y el gasto quede en su propia cuenta.
+
+## D-037 · Cliente HTTP propio de la API de mensajes (fase 7)
+
+No hay SDK oficial de Anthropic para Rust, así que `hialo-ai` habla HTTP directamente con
+`POST /v1/messages` (`anthropic-version: 2026-10-21`). Se eligió `ureq` en lugar de `reqwest` (lo que
+decía el plan) porque las tareas ya corren en hilos de `spawn_blocking` y un cliente síncrono evita
+arrastrar un segundo entorno asíncrono; usa rustls y valida con los certificados del sistema. Cada
+petición usa `claude-opus-5-5` con un esfuerzo explícito (`medium` para preguntar y organizar, `low`
+para nombres y resúmenes), razonamiento adaptativo (el modelo lo tiene siempre activo), salida
+estructurada con esquema JSON cuando la tarea espera datos, y `fallbacks: "default"` (beta
+`server-side-fallback-2026-07-01`): si los filtros de seguridad rechazan la petición, la API la repite
+en el modelo de respaldo que recomienda Anthropic. Antes de leer la respuesta se mira `stop_reason`:
+un rechazo o una respuesta cortada nunca se toman por válidas. En compilaciones de depuración,
+`HIALO_IA_URL` permite probar contra un servidor local; en las versiones publicadas la URL es fija.
+
+## D-038 · La IA prepara, enseña lo que envía y solo propone (fase 7)
+
+Cada tarea se hace en dos pasos. `ia_preparar` comprueba que la IA está activada y que las rutas
+están en una carpeta autorizada, y devuelve el texto exacto que saldría del equipo con su tamaño,
+los tokens estimados y el coste máximo; `ia_enviar` solo envía lo que el usuario aprobó en esa vista.
+Qué sale: para preguntar y organizar, el nombre de la carpeta (no su ruta completa) y, de cada
+elemento hasta tres niveles, su ruta relativa, tamaño y fecha; nunca se entra en carpetas ocultas,
+bóvedas ni `node_modules`, y no se siguen enlaces. Para proponer nombres, solo los nombres elegidos.
+El contenido de un archivo solo sale al pedir «Resumir», y antes se comprueba que su ruta real
+(resolviendo enlaces) sigue dentro de una carpeta autorizada. Las instrucciones a Claude dicen que
+los nombres y el contenido son datos y no órdenes, pero la defensa real es que la respuesta se valida
+contra lo enviado: Claude solo puede mover o renombrar elementos que vio, los destinos tienen que ser
+rutas relativas dentro de la misma carpeta (sin `..` ni rutas absolutas) y se descartan choques y
+movimientos de una carpeta dentro de sí misma. El plan aprobado se aplica por la cola normal: se crean
+las carpetas que falten y se mueve por grupos, y Ctrl+Z lo deshace paso a paso. Hay un límite de gasto
+mensual (5 US$ por defecto) que se comprueba antes de preparar y otra vez antes de enviar, con el peor
+caso (entrada estimada más la salida máxima); después se anota lo que la API dice que se usó.
