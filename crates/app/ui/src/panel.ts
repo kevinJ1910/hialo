@@ -29,6 +29,16 @@ function resaltar(e: Entrada): string {
   return dentro ? html + '</mark>' : html;
 }
 
+function resaltarFragmento(f: NonNullable<Entrada['fragmento']>): string {
+  const cs = [...f.texto];
+  let html = '', pos = 0;
+  for (const [a, b] of f.resaltado) {
+    html += escapar(cs.slice(pos, a).join('')) + '<mark>' + escapar(cs.slice(a, b).join('')) + '</mark>';
+    pos = b;
+  }
+  return html + escapar(cs.slice(pos).join(''));
+}
+
 export const filtroActivo = (f: Filtro): number =>
   (f.tipos.length ? 1 : 0) + (f.tam_min != null || f.tam_max != null ? 1 : 0) + (f.desde != null || f.hasta != null ? 1 : 0) + (f.texto ? 1 : 0) +
   (f.extensiones?.length ? 1 : 0) + (f.carpeta ? 1 : 0);
@@ -42,7 +52,7 @@ const HTML = `
     <button class="icono b-recargar" title="Actualizar (F5)">⟳</button>
     <div class="ruta" title="Clic en el espacio vacío para escribir una ruta"></div>
     <input class="ruta-input oculto" spellcheck="false">
-    <label class="buscar"><span>⌕</span><input placeholder="Buscar en subcarpetas…" spellcheck="false"><button class="b-limpiar oculto" title="Limpiar">✕</button></label>
+    <label class="buscar"><span>⌕</span><input placeholder="Buscar en subcarpetas…" spellcheck="false"><button class="b-limpiar oculto" title="Limpiar">✕</button><button class="b-contenido" title="Buscar también dentro de los archivos (texto, código y PDF)">Aa</button></label>
   </div>
   <div class="acciones">
     <button class="a-nueva" title="Nueva carpeta (Ctrl+Shift+N)"><i>＋</i><span>Carpeta</span></button>
@@ -114,6 +124,8 @@ export class Panel {
     const input = this.$<HTMLInputElement>('.buscar input');
     input.value = t.busqueda ?? '';
     this.$('.b-limpiar').classList.toggle('oculto', !t.busqueda);
+    this.$('.b-contenido').classList.toggle('on', !!t.enContenido);
+    input.placeholder = t.enContenido ? 'Buscar dentro de los archivos…' : 'Buscar en subcarpetas…';
     if (t.busqueda) await this.consultar({ animar: true });
     else await this.ir(t.ruta, { historial: t.hist.length === 0, conservarScroll: true });
   }
@@ -320,7 +332,7 @@ export class Panel {
     t.busqueda = texto;
     t.sel.clear();
     this.buscando = { n: 0, fin: false };
-    void api.buscar(t.id, t.ruta, texto);
+    void api.buscar(t.id, t.ruta, texto, !!t.enContenido);
     this.pintarRuta();
     this.pintarPestanas();
     void this.consultar({ animar: true, scroll: 0 });
@@ -415,7 +427,7 @@ export class Panel {
     const n = el('div', 'fila');
     n.dataset.r = e.ruta;
     const mini = estado.ajustes.miniaturas && tieneMiniatura(e);
-    n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${resaltar(e)}</span></div>
+    n.innerHTML = `<div class="nom">${mini ? `<img class="mini" loading="lazy" decoding="async" draggable="false" src="${escapar(urlMiniatura(e))}" alt="">` : `<span class="ic">${icono(e)}</span>`}<span class="t">${resaltar(e)}</span>${e.fragmento ? `<span class="frag">${resaltarFragmento(e.fragmento)}</span>` : ''}</div>
       <div class="col-m">${fmtFecha(e.modificado)}</div><div class="col-ti">${escapar(tipoLegible(e))}</div><div class="col-t"></div>`;
     const img = n.querySelector('img');
     if (img) img.onerror = () => img.replaceWith(el('span', 'ic', icono(e)));
@@ -718,6 +730,14 @@ export class Panel {
     };
     ri.onblur = cerrarRuta;
 
+    const bc = this.$('.b-contenido');
+    bc.onclick = (e) => {
+      e.preventDefault();
+      this.tab.enContenido = !this.tab.enContenido;
+      bc.classList.toggle('on', this.tab.enContenido);
+      this.$<HTMLInputElement>('.buscar input').placeholder = this.tab.enContenido ? 'Buscar dentro de los archivos…' : 'Buscar en subcarpetas…';
+      if (this.tab.busqueda) this.buscar(this.tab.busqueda);
+    };
     const bi = this.$<HTMLInputElement>('.buscar input');
     bi.oninput = () => {
       this.$('.b-limpiar').classList.toggle('oculto', !bi.value);

@@ -292,6 +292,11 @@ input[type='color'] { width: 100%; height: 28px; border: 1px solid var(--borde);
 /* ---------- Resaltado de búsqueda ---------- */
 .t mark { background: none; color: var(--acento); font-weight: 700; }
 
+.frag { margin-left: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto2); font-size: 12px; }
+.frag mark { background: var(--acento-suave); color: var(--texto); border-radius: 3px; padding: 0 2px; }
+.b-contenido { border: 0; background: none; color: var(--texto2); font: 600 11px/1 inherit; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.b-contenido.on { background: var(--acento); color: #fff; }
+
 /* ---------- Grupos ---------- */
 .grupo { position: absolute; left: 0; right: 0; display: flex; align-items: flex-end; padding: 0 14px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--acento); border-bottom: 1px solid var(--borde); pointer-events: none; }
 

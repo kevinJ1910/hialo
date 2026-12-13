@@ -24,6 +24,25 @@ pub struct Entrada {
     /// En resultados de búsqueda: posiciones del nombre que coinciden, para resaltarlas.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coincide: Option<Vec<u32>>,
+    /// En búsquedas por contenido: el texto donde aparece.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragmento: Option<Fragmento>,
+}
+
+/// Fragmento de texto con las partes que coinciden (rangos en caracteres, no en bytes).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Fragmento {
+    pub texto: String,
+    pub resaltado: Vec<(u32, u32)>,
+}
+
+impl Fragmento {
+    /// Crea el fragmento convirtiendo rangos en bytes a rangos en caracteres.
+    pub fn desde_bytes(texto: String, rangos: &[(usize, usize)]) -> Self {
+        let car = |b: usize| texto.get(..b).map(|p| p.chars().count() as u32).unwrap_or(0);
+        let resaltado = rangos.iter().map(|&(a, b)| (car(a), car(b))).collect();
+        Self { texto, resaltado }
+    }
 }
 
 #[derive(Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -90,6 +109,7 @@ pub fn entrada_con_meta(path: &Path, meta: &fs::Metadata) -> Entrada {
         es_dir,
         extension,
         coincide: None,
+        fragmento: None,
     }
 }
 

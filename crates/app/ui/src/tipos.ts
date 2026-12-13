@@ -14,6 +14,8 @@ export interface Entrada {
   oculto: boolean;
   /** En resultados de búsqueda: posiciones del nombre que coinciden. */
   coincide?: number[];
+  /** En búsquedas por contenido: texto donde aparece, con rangos (en caracteres) resaltados. */
+  fragmento?: { texto: string; resaltado: [number, number][] };
 }
 
 export type Orden = 'nombre' | 'modificado' | 'tamano' | 'tipo' | 'relevancia';
@@ -86,6 +88,8 @@ export interface Pestana {
   asc: boolean;
   filtro: Filtro;
   vista: Vista;
+  /** Buscar también dentro del contenido de los archivos. */
+  enContenido?: boolean;
   /** Orden elegido durante una búsqueda (`null` = relevancia). */
   ordenBusqueda?: Orden | null;
   /** Agrupar por tipo, fecha o tamaño. */

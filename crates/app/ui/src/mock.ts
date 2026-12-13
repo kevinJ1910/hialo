@@ -196,7 +196,11 @@ class Simulacion {
             if (pos >= 0) res.push({ ...entrada(r, k, h, this.tamanos), coincide: [...q].map((_, i) => pos + i) });
             rec(r, h);
           });
-        rec(a.ruta, nodo(a.ruta) ?? raiz);
+        if (a.contenido) {
+          // Simulación: los .txt y .md «contienen» su propio nombre.
+          rec(a.ruta, nodo(a.ruta) ?? raiz);
+          res.forEach((e) => (e.fragmento = { texto: `… aquí aparece ${a.texto} dentro del archivo …`, resaltado: [[15, 15 + String(a.texto).length]] }));
+        } else rec(a.ruta, nodo(a.ruta) ?? raiz);
         this.busquedas.set(a.canal, res);
         setTimeout(() => this.emitir('busqueda', { canal: a.canal, encontrados: res.length, fin: true }), 120);
         return;

@@ -1,6 +1,7 @@
 //! Servicio de índice: escaneo inicial en segundo plano, persistencia en SQLite y actualización
 //! incremental con `notify` (vigilancia recursiva de las carpetas indexadas).
 
+use crate::contenido::{Coincidencia, Contenido};
 use crate::indice::{Ent, Hallazgo, Indice};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::{Mutex, RwLock};
@@ -21,6 +22,9 @@ pub const EXCLUIR_POR_DEFECTO: &[&str] =
 pub struct EstadoIndice {
     pub elementos: usize,
     pub escaneando: bool,
+    /// Archivos cuyo contenido está indexado.
+    pub contenido: usize,
+    pub indexando_contenido: bool,
     pub raices: Vec<String>,
 }
 
@@ -30,6 +34,8 @@ pub struct Servicio {
     escaneando: Arc<AtomicBool>,
     raices: Vec<PathBuf>,
     _vigilante: Mutex<Option<RecommendedWatcher>>,
+    contenido: Option<Arc<Contenido>>,
+    cancelar: AtomicBool,
 }
 
 impl std::fmt::Debug for Servicio {
@@ -124,7 +130,14 @@ pub fn cargar(ruta: &Path) -> rusqlite::Result<Indice> {
 impl Servicio {
     /// Carga el índice guardado (si hay), lanza un escaneo en segundo plano y vigila las raíces.
     /// `avisar` se llama cuando cambia el estado (al terminar el escaneo).
-    pub fn iniciar(bd: PathBuf, raices: Vec<PathBuf>, excluir: Vec<String>, avisar: Arc<dyn Fn(EstadoIndice) + Send + Sync>) -> Arc<Self> {
+    /// Con `dir_contenido` también se indexa el contenido de texto, código y PDF.
+    pub fn iniciar(
+        bd: PathBuf,
+        dir_contenido: Option<PathBuf>,
+        raices: Vec<PathBuf>,
+        excluir: Vec<String>,
+        avisar: Arc<dyn Fn(EstadoIndice) + Send + Sync>,
+    ) -> Arc<Self> {
         let indice = Arc::new(RwLock::new(Indice::new()));
         let escaneando = Arc::new(AtomicBool::new(true));
         let (tx, rx) = mpsc::channel::<PathBuf>();
@@ -139,11 +152,15 @@ impl Servicio {
         })
         .map_err(|e| tracing::warn!(error = %e, "índice sin vigilancia"))
         .ok();
+        let contenido =
+            dir_contenido.and_then(|d| Contenido::abrir(&d).map_err(|e| tracing::warn!(error = %e, "sin búsqueda en contenido")).ok());
         let s = Arc::new(Self {
             indice: indice.clone(),
             escaneando: escaneando.clone(),
             raices: raices.clone(),
             _vigilante: Mutex::new(vigilante),
+            contenido,
+            cancelar: AtomicBool::new(false),
         });
 
         let s2 = s.clone();
@@ -179,6 +196,25 @@ impl Servicio {
             if let Err(e) = guardar(&s2.indice.read(), &bd) {
                 tracing::warn!(error = %e, "no se pudo guardar el índice");
             }
+            // Contenido en otro hilo de baja prioridad: no retrasa los cambios del índice de nombres.
+            if let Some(c) = s2.contenido.clone() {
+                let s3 = s2.clone();
+                let avisar = avisar.clone();
+                let _ = std::thread::Builder::new().name("hialo-contenido".into()).spawn(move || {
+                    let inicio = Instant::now();
+                    let archivos: Vec<PathBuf> = {
+                        let i = s3.indice.read();
+                        (0..i.ents.len()).filter(|&n| i.ents[n].vivo && !i.ents[n].es_dir).map(|n| i.ruta(n)).collect()
+                    };
+                    c.indexar_todo(archivos, &s3.cancelar);
+                    tracing::info!(
+                        archivos = c.indexados.load(Ordering::Relaxed),
+                        ms = inicio.elapsed().as_millis() as u64,
+                        "contenido indexado"
+                    );
+                    avisar(s3.estado());
+                });
+            }
             actualizar(&s2, &rx, &bd, &excluir);
         });
         s
@@ -193,10 +229,22 @@ impl Servicio {
         self.raices.iter().any(|r| ruta.starts_with(r))
     }
 
+    /// Busca dentro del contenido de los archivos.
+    pub fn buscar_contenido(&self, consulta: &str, limite: usize, dentro: Option<&Path>) -> Vec<Coincidencia> {
+        self.contenido.as_ref().map(|c| c.buscar(consulta, limite, dentro)).unwrap_or_default()
+    }
+
+    /// Detiene el indexado de contenido (al cerrar la app).
+    pub fn detener(&self) {
+        self.cancelar.store(true, Ordering::Relaxed);
+    }
+
     pub fn estado(&self) -> EstadoIndice {
         EstadoIndice {
             elementos: self.indice.read().len(),
             escaneando: self.escaneando.load(Ordering::Relaxed),
+            contenido: self.contenido.as_ref().map(|c| c.indexados.load(Ordering::Relaxed)).unwrap_or(0),
+            indexando_contenido: self.contenido.as_ref().is_some_and(|c| c.trabajando.load(Ordering::Relaxed)),
             raices: self.raices.iter().map(|r| r.to_string_lossy().into_owned()).collect(),
         }
     }
@@ -239,24 +287,42 @@ fn actualizar(s: &Servicio, rx: &mpsc::Receiver<PathBuf>, bd: &Path, excluir: &[
         while let Ok(p) = rx.recv_timeout(Duration::from_millis(200)) {
             rutas.insert(p);
         }
+        let rutas: Vec<PathBuf> = rutas.into_iter().filter(|r| !excluida(r, excluir)).collect();
         let mut i = s.indice.write();
-        for r in rutas.into_iter().filter(|r| !excluida(r, excluir)) {
-            match std::fs::symlink_metadata(&r) {
+        for r in &rutas {
+            match std::fs::symlink_metadata(r) {
                 Ok(m) if m.is_dir() => {
-                    i.poner(&r, true, 0, ms(m.modified()));
+                    i.poner(r, true, 0, ms(m.modified()));
                     // Carpeta nueva o renombrada: indexar su contenido.
-                    let sub = escanear(&r, excluir);
+                    let sub = escanear(r, excluir);
                     if !sub.is_empty() {
-                        i.quitar_contenido(&r);
+                        i.quitar_contenido(r);
                         fusionar(&mut i, sub);
                     }
                 }
-                Ok(m) => i.poner(&r, false, m.len(), ms(m.modified())),
-                Err(_) => i.quitar(&r),
+                Ok(m) => i.poner(r, false, m.len(), ms(m.modified())),
+                Err(_) => i.quitar(r),
             }
         }
         sucio = true;
         drop(i);
+        if let Some(c) = &s.contenido {
+            let mut cambio = false;
+            for r in &rutas {
+                if r.is_dir() {
+                    continue;
+                }
+                if r.exists() {
+                    cambio |= c.actualizar(r);
+                } else {
+                    c.quitar(r);
+                    cambio = true;
+                }
+            }
+            if cambio {
+                c.confirmar();
+            }
+        }
         if ultimo_guardado.elapsed() > GUARDAR_CADA {
             let _ = guardar(&s.indice.read(), bd);
             sucio = false;
@@ -293,7 +359,8 @@ mod tests {
         fs::create_dir_all(d.path().join("raiz")).unwrap();
         let raiz = d.path().join("raiz").canonicalize().unwrap();
         fs::write(raiz.join("antes.txt"), "a").unwrap();
-        let s = Servicio::iniciar(d.path().join("i.db"), vec![raiz.clone()], vec![], Arc::new(|_| {}));
+        fs::write(raiz.join("acta.md"), "presupuesto aprobado").unwrap();
+        let s = Servicio::iniciar(d.path().join("i.db"), Some(d.path().join("contenido")), vec![raiz.clone()], vec![], Arc::new(|_| {}));
         let esperar = |q: &str, hay: bool| {
             for _ in 0..100 {
                 if s.buscar(q, 5, None).is_empty() != hay {
@@ -309,5 +376,14 @@ mod tests {
         fs::remove_file(raiz.join("antes.txt")).unwrap();
         assert!(esperar("antes", false), "un archivo borrado debe desaparecer");
         assert!(!s.estado().escaneando);
+        let mut hay = false;
+        for _ in 0..100 {
+            if !s.buscar_contenido("presupuesto", 5, None).is_empty() {
+                hay = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(hay, "el contenido se indexa en segundo plano");
     }
 }

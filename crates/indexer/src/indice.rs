@@ -52,6 +52,7 @@ impl Hallazgo {
             modificado: self.modificado,
             clave: self.nombre.to_lowercase(),
             coincide: Some(self.posiciones),
+            fragmento: None,
             nombre: self.nombre,
             ruta: self.ruta,
             es_dir: self.es_dir,

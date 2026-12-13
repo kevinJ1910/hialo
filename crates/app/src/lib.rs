@@ -99,8 +99,37 @@ struct ProgresoBusqueda {
 /// Busca por nombre bajo `ruta`. Si la carpeta está indexada la respuesta es instantánea (búsqueda
 /// difusa en el índice); si no, se recorre el disco en segundo plano.
 #[tauri::command]
-fn buscar(ventana: tauri::WebviewWindow, indice: State<'_, Option<Arc<Servicio>>>, canal: String, ruta: String, texto: String) {
+fn buscar(
+    ventana: tauri::WebviewWindow,
+    indice: State<'_, Option<Arc<Servicio>>>,
+    canal: String,
+    ruta: String,
+    texto: String,
+    contenido: Option<bool>,
+) {
     let (app, etiqueta, c) = (ventana.app_handle().clone(), ventana.label().to_string(), canal.clone());
+    if contenido.unwrap_or(false) {
+        let Some(s) = indice.inner().clone() else {
+            let _ = app.emit_to(&etiqueta, "busqueda", ProgresoBusqueda { canal, encontrados: 0, fin: true });
+            return;
+        };
+        // Leer metadatos de cada resultado toca el disco: fuera del hilo de la interfaz.
+        tauri::async_runtime::spawn_blocking(move || {
+            let entradas: Vec<modelo::Entrada> = s
+                .buscar_contenido(&texto, 500, Some(Path::new(&ruta)))
+                .into_iter()
+                .filter_map(|c| {
+                    let mut e = modelo::entrada_desde(Path::new(&c.ruta))?;
+                    e.fragmento = Some(modelo::Fragmento::desde_bytes(c.fragmento, &c.resaltado));
+                    Some(e)
+                })
+                .collect();
+            let encontrados = entradas.len();
+            listado::guardar_busqueda(&canal, entradas);
+            let _ = app.emit_to(&etiqueta, "busqueda", ProgresoBusqueda { canal, encontrados, fin: true });
+        });
+        return;
+    }
     if let Some(s) = indice.inner().as_ref().filter(|s| s.cubre(Path::new(&ruta)) && s.estado().elementos > 0) {
         let inicio = std::time::Instant::now();
         let entradas: Vec<modelo::Entrada> = s.buscar(&texto, 10_000, Some(Path::new(&ruta))).into_iter().map(|h| h.a_entrada()).collect();
@@ -362,6 +391,7 @@ pub fn run() {
                     let manejador = app.handle().clone();
                     Some(Servicio::iniciar(
                         r.datos.join("indice.db"),
+                        config.contenido.then(|| r.datos.join("contenido")),
                         raices,
                         config.excluir,
                         Arc::new(move |e: EstadoIndice| {

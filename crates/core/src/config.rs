@@ -26,6 +26,8 @@ pub struct Config {
 #[serde(default)]
 pub struct Indice {
     pub activado: bool,
+    /// Indexar también el contenido de archivos de texto, código y PDF.
+    pub contenido: bool,
     /// Carpetas que se indexan. Vacío = la carpeta personal.
     pub raices: Vec<PathBuf>,
     /// Nombres de carpeta que no se recorren.
@@ -36,6 +38,7 @@ impl Default for Indice {
     fn default() -> Self {
         Self {
             activado: true,
+            contenido: true,
             raices: Vec::new(),
             excluir: [".git", "node_modules", "target", "AppData", "$Recycle.Bin", "System Volume Information", ".cache", ".Trash"]
                 .map(String::from)

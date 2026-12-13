@@ -20,7 +20,7 @@ export const api = {
   },
   calcularTamanos: (canal: string, rutas: string[]) => llamar<void>('calcular_tamanos', { canal, rutas }),
   cancelarTamanos: (canal: string) => llamar<void>('cancelar_tamanos', { canal }),
-  buscar: (canal: string, ruta: string, texto: string) => llamar<void>('buscar', { canal, ruta, texto }),
+  buscar: (canal: string, ruta: string, texto: string, contenido = false) => llamar<void>('buscar', { canal, ruta, texto, contenido }),
   cancelarBusqueda: (canal: string) => llamar<void>('cancelar_busqueda', { canal }),
   unidades: () => llamar<Unidad[]>('unidades'),
   accesosRapidos: () => llamar<Acceso[]>('accesos_rapidos'),

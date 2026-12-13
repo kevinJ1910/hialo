@@ -27,6 +27,8 @@ rayon = "1"
 jwalk = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
 nucleo-matcher = "0.3"
+tantivy = "0.27"
+pdf-extract = "0.12"
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 toml = "0.9"
 directories = "6"
@@ -50,4 +52,5 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"
+# "unwind" para poder aislar pánicos de librerías de terceros (p. ej. PDF mal formados) sin cerrar la app.
+panic = "unwind"
