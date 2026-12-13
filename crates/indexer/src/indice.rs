@@ -170,8 +170,10 @@ impl Indice {
         if consulta.is_empty() || limite == 0 {
             return Vec::new();
         }
-        let patron = Pattern::parse(consulta, CaseMatching::Smart, Normalization::Smart);
         let con_ruta = consulta.contains(['/', '\\']);
+        // «viaje/playa» debe coincidir también con rutas de Windows («viaje\playa.jpg»).
+        let consulta = if con_ruta { consulta.replace(['/', '\\'], MAIN_SEPARATOR_STR) } else { consulta.to_owned() };
+        let patron = Pattern::parse(&consulta, CaseMatching::Smart, Normalization::Smart);
         let dentro = dentro.map(|d| {
             let t = texto(d);
             (t.clone(), format!("{t}{MAIN_SEPARATOR_STR}"))
@@ -318,7 +320,9 @@ mod tests {
     #[test]
     fn consulta_con_ruta() {
         let i = indice();
-        let r = i.buscar("viaje/playa", 5, None);
-        assert_eq!(r[0].nombre, "playa.jpg");
+        for q in ["viaje/playa", "viaje\\playa"] {
+            let r = i.buscar(q, 5, None);
+            assert_eq!(r.first().map(|h| h.nombre.as_str()), Some("playa.jpg"), "{q}");
+        }
     }
 }

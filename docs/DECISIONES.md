@@ -121,7 +121,7 @@ Si una búsqueda cae fuera de las raíces indexadas se usa el recorrido con jwal
 
 ## D-017 · Búsqueda en contenido con tantivy (fase 2)
 
-Desactivada por defecto en la configuración (`indice.contenido`). Indexa texto, código, Markdown y PDF de hasta 10 MB en un hilo
+Activada por defecto y se puede apagar en la configuración (`indice.contenido`). Indexa texto, código, Markdown y PDF de hasta 10 MB en un hilo
 de baja prioridad. `pdf-extract` puede entrar en pánico con PDF dañados, por eso se llama dentro de `catch_unwind` y el perfil
 de release pasa a `panic = "unwind"`: un PDF roto no puede cerrar la aplicación.
 

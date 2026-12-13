@@ -17,7 +17,7 @@
 - **Refresco automático** cuando otra aplicación cambia una carpeta abierta.
 - **Agrupar** por tipo, fecha o tamaño, y **carpetas recientes** en el lateral.
 - **Búsqueda instantánea** con índice persistente: búsqueda difusa por nombre (menos de 30 ms en un millón de archivos) con las letras resaltadas, filtros por extensión y carpeta, y orden por relevancia.
-- **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados; se activa en la configuración.
+- **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados (botón «Aa» en la búsqueda).
 - **Paleta de comandos** (Ctrl+K): acciones, lugares y archivos en un solo cuadro.
 - **Vista previa** (Alt+P) con imagen, dimensiones o texto, **vista rápida** con Espacio y **miniaturas** generadas por Rust.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
