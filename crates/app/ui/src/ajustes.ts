@@ -1,6 +1,9 @@
 // Panel de personalización: tema, color de acento, superficie, redondeo, densidad y comportamiento.
 import { bus, estado, guardarAjustes, PREDETERMINADOS, type Ajustes } from './estado';
-import { $, $$ } from './util';
+import { api } from './api';
+import type { Config } from './tipos';
+import { aviso } from './ui';
+import { $, $$, escapar } from './util';
 
 const ACENTOS = ['#6c7bff', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#10b981', '#06b6d4', '#3b82f6', '#64748b'];
 const SEGMENTOS: [string, keyof Ajustes][] = [['s-tema', 'tema'], ['s-superficie', 'superficie'], ['s-densidad', 'densidad']];
@@ -57,4 +60,57 @@ export function iniciarAjustes(): void {
   temaOscuro.addEventListener('change', aplicarAjustes);
   bus.on('ajustes', aplicarAjustes);
   aplicarAjustes();
+}
+
+// ---------------------------------------------------------------- herramientas (config.toml, en Rust)
+/** Separa argumentos respetando comillas dobles: `--goto "{ruta}:1"` → ['--goto', '{ruta}:1']. */
+export function partirArgumentos(t: string): string[] {
+  return [...t.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+}
+const unirArgumentos = (a: string[]): string => a.map((x) => (/\s/.test(x) ? `"${x}"` : x)).join(' ');
+
+export async function iniciarHerramientas(): Promise<void> {
+  let config: Config;
+  try {
+    config = await api.leerConfig();
+  } catch {
+    return;
+  }
+  const editores = await api.editores().catch(() => []);
+  const sel = $<HTMLSelectElement>('#s-editor'), otro = $<HTMLInputElement>('#s-editor-otro');
+  const args = $<HTMLInputElement>('#s-editor-args'), term = $<HTMLInputElement>('#s-terminal'), seguir = $<HTMLInputElement>('#s-seguir');
+  const h = config.herramientas;
+  const conocido = !h.editor || editores.some((e) => e.programa === h.editor);
+  sel.innerHTML =
+    `<option value="">Automático${editores[0] ? ` (${escapar(editores[0].nombre)})` : ''}</option>` +
+    editores.map((e) => `<option value="${escapar(e.programa)}" title="${escapar(e.ruta)}">${escapar(e.nombre)}</option>`).join('') +
+    '<option value="*">Otro…</option>';
+  sel.value = conocido ? h.editor : '*';
+  otro.value = conocido ? '' : h.editor;
+  otro.classList.toggle('oculto', conocido);
+  args.value = unirArgumentos(h.argumentos);
+  term.value = h.terminal;
+  seguir.checked = h.seguir_carpeta;
+
+  const guardar = async () => {
+    const c = await api.leerConfig();
+    c.herramientas = {
+      editor: sel.value === '*' ? otro.value.trim() : sel.value,
+      argumentos: partirArgumentos(args.value.trim() || '{ruta}'),
+      terminal: term.value.trim(),
+      seguir_carpeta: seguir.checked,
+    };
+    try {
+      await api.guardarConfig(c);
+    } catch (e) {
+      aviso(String(e), true);
+    }
+  };
+  sel.onchange = () => {
+    otro.classList.toggle('oculto', sel.value !== '*');
+    if (sel.value === '*') otro.focus();
+    void guardar();
+  };
+  for (const i of [otro, args, term]) i.onchange = () => void guardar();
+  seguir.onchange = () => void guardar();
 }

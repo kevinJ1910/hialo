@@ -581,3 +581,53 @@ html[data-tema='claro'] .celda .et { color: #10131c; text-shadow: none; }
 .copia.borrar .copia-ruta { text-decoration: line-through; color: var(--texto2); }
 .copia.conservada { background: color-mix(in srgb, #46a758 10%, transparent); }
 .conserva { padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, #46a758 22%, transparent); color: #46a758; font-size: 11.5px; white-space: nowrap; }
+
+/* ---------- Herramientas para desarrolladores (fase 5) ---------- */
+.centro { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.centro > .paneles { flex: 1; }
+.estado-panel { align-items: center; gap: 10px; }
+.estado-panel .flex { flex: 1; }
+.e-git, .e-proy { display: inline-flex; align-items: center; gap: 5px; border: 0; padding: 1px 8px; border-radius: 999px; background: var(--sup2); color: var(--texto2); font-size: 11.5px; cursor: pointer; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background var(--dur), color var(--dur); }
+.e-git:hover, .e-proy:hover { background: var(--acento-suave); color: var(--texto); }
+.e-git i, .e-proy i { font-style: normal; }
+.e-git b { background: var(--acento); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+.e-git.oculto, .e-proy.oculto { display: none; }
+
+.fila .git { flex: none; margin-left: 6px; min-width: 16px; text-align: center; font: 700 10.5px/16px ui-monospace, Consolas, monospace; border-radius: 4px; }
+.git.g-modificado { color: #e2b340; }
+.git.g-nuevo, .git.g-sin_seguimiento { color: #3fb950; }
+.git.g-eliminado { color: #f85149; }
+.git.g-renombrado { color: #58a6ff; }
+.git.g-conflicto { color: #fff; background: #f85149; }
+.fila.git-ignorado .nom { opacity: 0.5; }
+
+pre.diff { margin: 10px 0 0; max-height: 62vh; overflow: auto; padding: 10px 0; border-radius: calc(var(--radio) - 4px); background: var(--fondo, var(--sup2)); font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
+pre.diff span { display: block; padding: 0 12px; white-space: pre; }
+.d-mas { color: #3fb950; }
+pre.diff .d-mas { background: color-mix(in srgb, #3fb950 14%, transparent); color: inherit; }
+.d-menos { color: #f85149; }
+pre.diff .d-menos { background: color-mix(in srgb, #f85149 14%, transparent); color: inherit; }
+pre.diff .d-hunk { color: var(--acento); background: var(--acento-suave); }
+pre.diff .d-cab { color: var(--texto2); font-weight: 600; }
+.d-resumen { display: inline-flex; gap: 8px; font-family: ui-monospace, Consolas, monospace; }
+.nota { font-size: 12.5px; color: var(--texto2); margin: 8px 0; }
+.tipos-proy { color: var(--acento); }
+.sub-ajustes { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.ajustes select, .ajustes input:not([type]) { width: 100%; margin-top: 6px; }
+.ajustes input.oculto { display: none; }
+
+.dock-term { flex: none; display: flex; flex-direction: column; position: relative; overflow: hidden; background: var(--sup); border: 1px solid var(--borde); border-radius: var(--radio); transition: height 0.24s var(--suave), opacity 0.2s; }
+.dock-term:not(.abierta) { opacity: 0; border-width: 0; margin-top: -8px; pointer-events: none; }
+.term-tirador { position: absolute; top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; z-index: 2; }
+.term-cab { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 14px; border-bottom: 1px solid var(--borde); font-size: 12px; color: var(--texto2); flex: none; }
+.term-cab b { color: var(--texto); font-weight: 600; white-space: nowrap; flex: none; }
+.term-cab .term-int { flex: none; }
+.term-cab .flex { flex: 1; }
+.term-cab .icono { width: 26px; height: 26px; font-size: 14px; }
+.term-int { padding: 0 7px; border-radius: 999px; background: var(--sup2); }
+.term-ruta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; direction: rtl; text-align: left; }
+.term-nota { color: #e2b340; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.term-seguir { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.term-lienzo { flex: 1; min-height: 0; padding: 6px 4px 4px 10px; }
+.term-lienzo .xterm { height: 100%; }
+.term-fin { position: absolute; bottom: 10px; right: 14px; padding: 6px 12px; border-radius: 999px; background: var(--acento-suave); color: var(--texto); font-size: 12px; }

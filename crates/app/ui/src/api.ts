@@ -1,4 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
+import type { AvanceProyectos, Config, DiffGit, Editor, EstadoGit, Proyecto, SeguirTerminal, Terminal } from './tipos';
 import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -83,12 +84,40 @@ export const api = {
   eliminarDuplicados: (conservar: string, borrar: string[]) => llamar<number>('eliminar_duplicados', { conservar, borrar }),
   proponerRenombrado: (rutas: string[], patron: PatronRenombrado) => llamar<PropuestaNombre[]>('proponer_renombrado', { rutas, patron }),
   aplicarRenombrado: (rutas: string[], patron: PatronRenombrado) => llamar<number>('aplicar_renombrado', { rutas, patron }),
+  // Herramientas para desarrolladores.
+  estadoGit: (carpeta: string) => llamar<EstadoGit | null>('estado_git', { carpeta }),
+  diffGit: (ruta: string) => llamar<DiffGit>('diff_git', { ruta }),
+  proyectoEn: (carpeta: string) => llamar<Proyecto | null>('proyecto_en', { carpeta }),
+  buscarProyectos: (raiz: string, avance: (a: AvanceProyectos) => void) => {
+    if (!nativo) return llamar<Proyecto[]>('buscar_proyectos', { raiz, avance });
+    const canal = new tauri.Channel<AvanceProyectos>();
+    canal.onmessage = avance;
+    return llamar<Proyecto[]>('buscar_proyectos', { raiz, avance: canal });
+  },
+  cancelarProyectos: () => llamar<void>('cancelar_proyectos'),
+  limpiarProyectos: (rutas: string[]) => llamar<number>('limpiar_proyectos', { rutas }),
+  editores: () => llamar<Editor[]>('editores'),
+  /** Devuelve el nombre del editor usado. */
+  abrirEnEditor: (rutas: string[]) => llamar<string>('abrir_en_editor', { rutas }),
+  /** La salida de la terminal llega en bruto (bytes) por `salida`. */
+  abrirTerminal: (carpeta: string, columnas: number, filas: number, salida: (datos: Uint8Array) => void) => {
+    if (!nativo) return llamar<Terminal>('abrir_terminal', { carpeta, columnas, filas, salida });
+    const canal = new tauri.Channel<ArrayBuffer>();
+    canal.onmessage = (d) => salida(new Uint8Array(d));
+    return llamar<Terminal>('abrir_terminal', { carpeta, columnas, filas, salida: canal });
+  },
+  escribirTerminal: (id: number, datos: string) => llamar<void>('escribir_terminal', { id, datos }),
+  redimensionarTerminal: (id: number, columnas: number, filas: number) => llamar<void>('redimensionar_terminal', { id, columnas, filas }),
+  cerrarTerminal: (id: number) => llamar<void>('cerrar_terminal', { id }),
+  terminalIr: (id: number, carpeta: string) => llamar<SeguirTerminal>('terminal_ir', { id, carpeta }),
+  leerConfig: () => llamar<Config>('leer_config'),
+  guardarConfig: (config: Config) => llamar<void>('guardar_config', { config }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
   /** Pide a Rust que avise (evento `disco`) cuando cambie la carpeta que muestra un panel. */
   vigilar: (canal: string, ruta: string | null) => llamar<void>('vigilar', { canal, ruta }),
 };
 
-type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[]; regla: { nombre: string; tarea: number } };
+type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[]; regla: { nombre: string; tarea: number }; 'terminal-fin': number };
 
 export function escuchar<K extends keyof Eventos>(evento: K, fn: (d: Eventos[K]) => void): void {
   if (nativo) void listen<Eventos[K]>(evento, (e) => fn(e.payload));

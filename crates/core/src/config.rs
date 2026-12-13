@@ -19,6 +19,28 @@ pub struct Config {
     pub general: General,
     pub indice: Indice,
     pub registro: Registro,
+    pub herramientas: Herramientas,
+}
+
+/// Herramientas para desarrolladores: editor externo y terminal integrada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Herramientas {
+    /// Programa del editor (nombre en el PATH o ruta completa). Vacío = el primero que se detecte.
+    pub editor: String,
+    /// Argumentos del editor. `{ruta}` se sustituye por la ruta; si no aparece, la ruta va al final.
+    /// Cada elemento es un argumento: nunca pasa por un intérprete de comandos.
+    pub argumentos: Vec<String>,
+    /// Intérprete de la terminal integrada. Vacío = PowerShell 7, Windows PowerShell o `$SHELL`.
+    pub terminal: String,
+    /// La terminal cambia de carpeta al navegar (solo si no hay un programa en marcha).
+    pub seguir_carpeta: bool,
+}
+
+impl Default for Herramientas {
+    fn default() -> Self {
+        Self { editor: String::new(), argumentos: vec!["{ruta}".into()], terminal: String::new(), seguir_carpeta: true }
+    }
 }
 
 /// Índice de búsqueda instantánea.

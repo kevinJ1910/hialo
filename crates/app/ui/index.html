@@ -38,7 +38,10 @@
         <nav id="unidades"></nav>
       </aside>
 
-      <main id="paneles" class="paneles"></main>
+      <div class="centro">
+        <main id="paneles" class="paneles"></main>
+        <div id="terminal"></div>
+      </div>
 
       <aside id="previa" class="lado previa cerrado"><div id="previa-cont" class="previa-cont"></div></aside>
 
@@ -63,6 +66,18 @@
         <label class="interruptor"><input type="checkbox" id="s-miniaturas"><span></span>Miniaturas de imágenes</label>
         <label class="interruptor"><input type="checkbox" id="s-ocultos"><span></span>Mostrar archivos ocultos</label>
         <button id="s-reset" class="boton-sec">Restablecer</button>
+        <h3 class="sub-ajustes">Herramientas</h3>
+        <label>Editor para «Abrir en mi editor»
+          <select id="s-editor"></select>
+          <input id="s-editor-otro" class="oculto" placeholder="Programa o ruta completa" spellcheck="false">
+        </label>
+        <label>Argumentos <small>({ruta} = el archivo o carpeta)</small>
+          <input id="s-editor-args" placeholder="{ruta}" spellcheck="false">
+        </label>
+        <label>Intérprete de la terminal
+          <input id="s-terminal" placeholder="Automático (PowerShell 7, Windows PowerShell o $SHELL)" spellcheck="false">
+        </label>
+        <label class="interruptor"><input type="checkbox" id="s-seguir"><span></span>La terminal sigue la carpeta</label>
       </aside>
     </div>
   </div>

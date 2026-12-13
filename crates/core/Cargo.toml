@@ -19,6 +19,7 @@ rusqlite.workspace = true
 file-id.workspace = true
 blake3.workspace = true
 regex.workspace = true
+git2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

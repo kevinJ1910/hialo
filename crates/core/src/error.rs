@@ -32,6 +32,8 @@ pub enum Error {
     BaseDatos(String),
     #[error("{0}")]
     Regla(String),
+    #[error("Git: {0}")]
+    Git(String),
 }
 
 /// Mensaje en español para los errores de disco más comunes; el resto se muestra tal cual.

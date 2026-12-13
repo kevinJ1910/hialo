@@ -31,7 +31,10 @@ const raiz = carpeta({
       Descargas: carpeta({
         'instalador.exe': archivo(8.6e7, 1), 'atardecer.png': archivo(8.1e5, 3), 'montaña.jpg': archivo(2.2e6, 12), 'informe.pdf': archivo(2.4e6, 40),
         'video.mp4': archivo(4.4e8, 90), 'app.zip': archivo(7.7e7, 200), 'notas.txt': archivo(1200, 0.1), '.oculto': archivo(10), 'LÉEME.md': archivo(2100, 2),
-        Proyectos: carpeta({ hialo: carpeta({ 'main.rs': archivo(4000), 'Cargo.toml': archivo(500), src: carpeta({ 'lib.rs': archivo(9000) }) }), web: carpeta({ 'index.ts': archivo(2000) }) }),
+        Proyectos: carpeta({
+          hialo: carpeta({ 'main.rs': archivo(4000), 'Cargo.toml': archivo(500), src: carpeta({ 'lib.rs': archivo(9000) }), target: carpeta({ 'CACHEDIR.TAG': archivo(177), debug: carpeta({ 'hialo.exe': archivo(3.1e8) }) }) }),
+          web: carpeta({ 'index.ts': archivo(2000), 'package.json': archivo(600), node_modules: carpeta({ vite: carpeta({ 'index.js': archivo(1.8e8) }) }) }),
+        }),
         Música: carpeta({ 'canción.mp3': archivo(6.1e6), 'álbum.flac': archivo(3.4e7) }),
       }),
       Documentos: carpeta({ 'tesis.docx': archivo(1.5e6), 'datos.xlsx': archivo(8e5), Facturas: carpeta({ 'enero.pdf': archivo(2e5), 'febrero.pdf': archivo(2.2e5) }) }),
@@ -191,6 +194,14 @@ class Simulacion {
     return m;
   }
 
+  ultimoEditor: string[] = [];
+  sigTerminal = 0;
+  terminales = new Map<number, { salida: (d: Uint8Array) => void; carpeta: string }>();
+  config: Record<string, any> = { herramientas: { editor: '', argumentos: ['{ruta}'], terminal: '', seguir_carpeta: true } };
+  private ecoTerminal(id: number, texto: string): void {
+    this.terminales.get(id)?.salida(new TextEncoder().encode(texto));
+  }
+
   async invocar(cmd: string, a: Record<string, any>): Promise<unknown> {
     await new Promise((r) => setTimeout(r, 15));
     switch (cmd) {
@@ -320,6 +331,42 @@ class Simulacion {
         for (const x of props) { const padre = nodo(x.ruta.slice(0, x.ruta.lastIndexOf(S)))!; const n = padre.hijos!.get(x.actual)!; padre.hijos!.delete(x.actual); padre.hijos!.set(x.nuevo, n); }
         return props.filter((x) => x.nuevo !== x.actual).length;
       }
+      // Herramientas para desarrolladores: «Proyectos\hialo» hace de repositorio Git.
+      case 'estado_git': {
+        const raizGit = 'C:\\Usuarios\\kevin\\Descargas\\Proyectos\\hialo';
+        if (!(a.carpeta + S).startsWith(raizGit + S)) return null;
+        const cambios: Record<string, string> = a.carpeta === raizGit ? { 'main.rs': 'modificado', src: 'sin_seguimiento', target: 'ignorado' } : a.carpeta.endsWith('src') ? { 'lib.rs': 'nuevo' } : {};
+        return { raiz: raizGit, rama: 'main', separado: false, adelante: 2, atras: 0, cambios, total: Object.values(cambios).filter((c) => c !== 'ignorado').length };
+      }
+      case 'diff_git':
+        return { texto: 'diff --git a/main.rs b/main.rs\n--- a/main.rs\n+++ b/main.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    println!("hola");\n+    println!("hola, <Hialo>");\n }\n', agregadas: 1, quitadas: 1, binario: false, truncado: false };
+      case 'proyecto_en': case 'buscar_proyectos': {
+        const base = 'C:\\Usuarios\\kevin\\Descargas\\Proyectos';
+        const todos = [
+          { ruta: base + '\\hialo', nombre: 'hialo', tipos: ['rust'], modificado: ahora - 2 * dia, limpiables: nodo(base + '\\hialo\\target') ? [{ ruta: base + '\\hialo\\target', nombre: 'target', tamano: 3.1e8, recomendado: true }] : [] },
+          { ruta: base + '\\web', nombre: 'web', tipos: ['node'], modificado: ahora - 120 * dia, limpiables: nodo(base + '\\web\\node_modules') ? [{ ruta: base + '\\web\\node_modules', nombre: 'node_modules', tamano: 1.8e8, recomendado: true }] : [] },
+        ].filter((p) => p.limpiables.length);
+        if (cmd === 'proyecto_en') return todos.find((p) => p.ruta === a.carpeta) ?? null;
+        a.avance?.({ carpetas: 12, proyectos: todos.length });
+        return todos.filter((p) => (p.ruta + S).startsWith(a.raiz + S));
+      }
+      case 'cancelar_proyectos': return;
+      case 'limpiar_proyectos': return this.invocar('eliminar', { rutas: a.rutas });
+      case 'editores': return [{ programa: 'code', nombre: 'Visual Studio Code', ruta: 'C:\\Programas\\code.cmd' }, { programa: 'notepad', nombre: 'Bloc de notas', ruta: 'C:\\Windows\\notepad.exe' }];
+      case 'abrir_en_editor': this.ultimoEditor = a.rutas; return 'code';
+      case 'abrir_terminal': {
+        // Terminal de eco: repite lo que se escribe.
+        const id = ++this.sigTerminal;
+        this.terminales.set(id, { salida: a.salida, carpeta: a.carpeta });
+        setTimeout(() => this.ecoTerminal(id, `Terminal simulada en ${a.carpeta}\r\n> `), 10);
+        return { id, interprete: 'pwsh' };
+      }
+      case 'escribir_terminal': this.ecoTerminal(a.id, String(a.datos).replace(/\r/g, '\r\n> ')); return;
+      case 'terminal_ir': { const t = this.terminales.get(a.id); if (t) (t.carpeta = a.carpeta), this.ecoTerminal(a.id, `Set-Location '${a.carpeta}'\r\n> `); return 'hecho'; }
+      case 'redimensionar_terminal': return;
+      case 'cerrar_terminal': this.terminales.delete(a.id); return;
+      case 'leer_config': return structuredClone(this.config);
+      case 'guardar_config': this.config = structuredClone(a.config); return;
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
       case 'abrir': case 'nueva_ventana': case 'vigilar': return;
       case 'copiar': case 'mover': {

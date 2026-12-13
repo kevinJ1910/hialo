@@ -1,8 +1,10 @@
+import { abrirEnEditor, abrirLimpieza } from './componentes/Desarrollo';
+import { alternarTerminal, iniciarTerminal } from './componentes/Terminal';
 // Punto de entrada: monta la ventana, la disposición de paneles y los atajos de teclado.
 import './estilos.css';
 import { api, escuchar, nativo } from './api';
 import { crearCapasArrastre, iniciarArrastreExterno, pestanaAVentana } from './arrastre';
-import { iniciarAjustes } from './ajustes';
+import { iniciarAjustes, iniciarHerramientas } from './ajustes';
 import { dividir, guardar, iniciar, paneles, pintar, quitar, restaurar } from './disposicion';
 import { activar, bus, estado, fijar } from './estado';
 import { cerrarFiltros } from './filtros';
@@ -99,6 +101,12 @@ function atajos(): void {
       else if (k === 'ArrowRight') moverRapida(1);
       return;
     }
+    // Ctrl+` muestra u oculta la terminal; con el foco dentro, el resto de teclas son de la terminal.
+    if (c && e.code === 'Backquote') {
+      e.preventDefault();
+      return alternarTerminal();
+    }
+    if ((e.target as HTMLElement).closest?.('#terminal')) return;
     if (!p) return;
     if (k === 'Escape') {
       cerrarMenu();
@@ -108,6 +116,7 @@ function atajos(): void {
     const global: Record<string, () => void> = {
       k: () => abrirPaleta(),
       m: () => void (e.shiftKey && abrirMapaUso(p.ruta)),
+      e: () => void (e.shiftKey && abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta])),
       p: () => void (e.shiftKey && abrirPaleta()),
       t: () => void p.nuevaPestana(),
       w: () => p.cerrarPestana(),
@@ -219,6 +228,10 @@ function acciones(): Accion[] {
     { nombre: 'Personalizar apariencia', icono: '⚙', ejecutar: () => $('#b-ajustes').click() },
     { nombre: 'Actualizar', icono: '⟳', atajo: 'F5', ejecutar: () => void p.recargar() },
     { nombre: 'Fijar esta carpeta en el lateral', icono: '📌', ejecutar: () => fijar([p.ruta]) },
+    { nombre: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', ejecutar: () => void abrirEnEditor(p.tab.sel.size ? p.seleccion() : [p.ruta]) },
+    { nombre: 'Terminal integrada', icono: '>_', atajo: 'Ctrl+`', ejecutar: () => alternarTerminal() },
+    { nombre: 'Limpiar proyectos (node_modules, target…)', icono: '🧹', ejecutar: () => abrirLimpieza(p.ruta) },
+    ...(p.git ? [{ nombre: `Git: ir a la raíz del repositorio (${p.git.rama})`, icono: '⎇', ejecutar: () => void p.ir(p.git!.raiz) }] : []),
   ];
 }
 
@@ -232,6 +245,8 @@ async function arrancar(): Promise<void> {
   iniciarPaleta($('#paleta'), acciones);
   iniciarMapaUso($('#mapa'));
   iniciarOrganizar($('#organizar'));
+  iniciarTerminal($('#terminal'));
+  void iniciarHerramientas();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();
   void controlesVentana();

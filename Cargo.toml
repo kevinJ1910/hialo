@@ -33,6 +33,8 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 blake3 = "1.8"
 file-id = "0.2"
 regex = "1"
+git2 = { version = "0.21", default-features = false }
+portable-pty = "0.9"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "html", "regex-fancy"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 toml = "0.9"

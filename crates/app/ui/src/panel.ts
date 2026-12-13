@@ -2,6 +2,8 @@
 // Puede haber varios paneles en la ventana (vista dividida).
 import { api, urlMiniatura } from './api';
 import { abrirMapaUso } from './componentes/MapaUso';
+import { abrirDiff, abrirEnEditor, abrirLimpieza, menuRama, MARCADORES_PROYECTO, LETRA_GIT, NOMBRE_CAMBIO, NOMBRE_TIPO } from './componentes/Desarrollo';
+import { abrirTerminal } from './componentes/Terminal';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { abrirEtiquetar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
@@ -14,7 +16,7 @@ import { deshacer, historial, rehacer } from './historial';
 import { ListaVirtual, type Grupo } from './lista';
 import { agrupar, type Agrupar } from './grupos';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
-import { filtroVacio, type Entrada, type Filtro, type Listado, type Orden, type Pestana, type Vista } from './tipos';
+import { filtroVacio, type EstadoGit, type Proyecto, type Entrada, type Filtro, type Listado, type Orden, type Pestana, type Vista } from './tipos';
 import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
 
 const SIGUIENTE_VISTA: Record<Vista, Vista> = { lista: 'cuadricula', cuadricula: 'galeria', galeria: 'lista' };
@@ -84,7 +86,7 @@ const HTML = `
   <div class="chips"></div>
   <div class="cabecera"><span data-k="nombre">Nombre</span><span data-k="modificado">Modificado</span><span data-k="tipo">Tipo</span><span data-k="tamano">Tamaño</span></div>
   <div class="archivos" tabindex="0"></div>
-  <div class="estado-panel"><span class="e-n"></span><span class="e-sel"></span></div>`;
+  <div class="estado-panel"><span class="e-n"></span><span class="e-sel"></span><span class="flex"></span><button class="e-proy oculto"></button><button class="e-git oculto"></button></div>`;
 
 export class Panel {
   /** Carpeta a la que volver si una ruta no existe (la del usuario). */
@@ -317,7 +319,47 @@ export class Panel {
     this.pintarCabecera();
     this.pintarChips();
     void this.cargarMarcas();
+    this.cargarDesarrollo();
     this.pintarEstado();
+  }
+
+  // ---------------------------------------------------------------- Git y proyectos
+  /** Estado Git de la carpeta mostrada (null fuera de un repositorio). */
+  git: EstadoGit | null = null;
+  proyecto: Proyecto | null = null;
+  private cargarDesarrollo = debounce(() => void this.leerDesarrollo(), 150);
+
+  private async leerDesarrollo(): Promise<void> {
+    const t = this.tab, ruta = t.ruta;
+    if (t.busqueda || esVirtual(ruta)) {
+      this.git = this.proyecto = null;
+      return this.pintarDesarrollo();
+    }
+    const esProyecto = this.entradas.some((e) => !e.es_dir && (MARCADORES_PROYECTO.has(e.nombre) || /\.(csproj|fsproj|vbproj|sln)$/i.test(e.nombre)));
+    const [g, p] = await Promise.all([api.estadoGit(ruta).catch(() => null), esProyecto ? api.proyectoEn(ruta).catch(() => null) : Promise.resolve(null)]);
+    if (t !== this.tab || ruta !== t.ruta) return;
+    const cambio = JSON.stringify(g?.cambios ?? null) !== JSON.stringify(this.git?.cambios ?? null);
+    this.git = g;
+    this.proyecto = p && p.limpiables.some((l) => l.tamano > 0) ? p : null;
+    this.pintarDesarrollo();
+    if (cambio) this.lista.refrescar();
+  }
+
+  private pintarDesarrollo(): void {
+    const g = this.git, b = this.$('.e-git');
+    b.classList.toggle('oculto', !g);
+    if (g) {
+      const sinc = `${g.adelante ? ` ↑${g.adelante}` : ''}${g.atras ? ` ↓${g.atras}` : ''}`;
+      b.innerHTML = `<i>⎇</i> ${escapar(g.rama)}${sinc}${g.total ? ` <b>±${g.total > 999 ? '999+' : g.total}</b>` : ''}`;
+      b.title = `Repositorio: ${g.raiz}\n${g.separado ? 'HEAD separado' : `Rama ${g.rama}`}${g.adelante || g.atras ? ` · ${g.adelante} por subir, ${g.atras} por bajar` : ''}\n${g.total} cambio${g.total === 1 ? '' : 's'} en esta carpeta`;
+    }
+    const p = this.proyecto, bp = this.$('.e-proy');
+    bp.classList.toggle('oculto', !p);
+    if (p) {
+      const total = p.limpiables.reduce((s, l) => s + l.tamano, 0);
+      bp.innerHTML = `<i>🧹</i> ${fmtTam(total)} regenerables`;
+      bp.title = `Proyecto ${p.tipos.map((x) => NOMBRE_TIPO[x]).join(' + ')}: ${p.limpiables.map((l) => `${l.nombre} (${fmtTam(l.tamano)})`).join(', ')}\nClic para limpiar (va a la papelera, se puede deshacer)`;
+    }
   }
 
   private reconsultar = debounce(() => void this.consultar(), 120);
@@ -493,6 +535,15 @@ export class Panel {
 
   private actualizarFila(n: HTMLElement, e: Entrada): void {
     const t = this.tab;
+    const cambio = this.git && !t.busqueda ? this.git.cambios[e.nombre] : undefined;
+    let gb = n.querySelector<HTMLElement>('.git');
+    if (cambio && cambio !== 'ignorado') {
+      if (!gb) (gb = el('span', 'git')), n.querySelector('.nom')?.append(gb);
+      gb.className = `git g-${cambio}`;
+      gb.textContent = LETRA_GIT[cambio];
+      gb.title = NOMBRE_CAMBIO[cambio];
+    } else gb?.remove();
+    n.classList.toggle('git-ignorado', cambio === 'ignorado');
     const ids = this.marcasFilas.get(e.ruta)?.filter((id) => org.marcas.get(id)?.clase === 'etiqueta') ?? [];
     let etq = n.querySelector<HTMLElement>('.etq');
     if (ids.length || etq) {
@@ -719,6 +770,10 @@ export class Panel {
     items.push('-', { texto: 'Copiar', icono: '⧉', atajo: 'Ctrl+C', accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: 'Ctrl+X', accion: () => this.copiar(true) });
     if (una?.es_dir && estado.portapapeles) items.push({ texto: 'Pegar dentro', icono: '📋', accion: () => this.pegar(una.ruta) });
     if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: 'F2', accion: () => this.renombrar() });
+    items.push('-', { texto: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', accion: () => void abrirEnEditor(sel.map((e) => e.ruta)) });
+    const cambio = una && !una.es_dir && this.git && !this.tab.busqueda ? this.git.cambios[una.nombre] : undefined;
+    if (una && cambio && cambio !== 'ignorado') items.push({ texto: 'Ver cambios (Git)…', icono: '±', accion: () => abrirDiff(una.ruta) });
+    if (una?.es_dir) items.push({ texto: 'Abrir terminal aquí', icono: '>_', accion: () => abrirTerminal(una.ruta) });
     else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: 'F2', accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
     items.push('-', { texto: 'Etiquetas y colecciones…', icono: '🏷', accion: () => abrirEtiquetar(x, y, sel.map((e) => e.ruta), this.marcasFilas) });
     const coleccion = esVirtual(this.ruta) ? org.marcas.get(idDeRuta(this.ruta)) : undefined;
@@ -752,6 +807,10 @@ export class Panel {
       { texto: 'Mapa de uso de disco', icono: '◩', atajo: 'Ctrl+Shift+M', accion: () => void abrirMapaUso(this.ruta) },
       { texto: 'Buscar duplicados aquí…', icono: '⧉', accion: () => abrirDuplicados(this.ruta) },
       { texto: 'Reglas para esta carpeta…', icono: '⚙', accion: () => abrirReglas(this.ruta) },
+      '-',
+      { texto: 'Abrir en mi editor', icono: '✎', atajo: 'Ctrl+Shift+E', accion: () => void abrirEnEditor([this.ruta]) },
+      { texto: 'Abrir terminal aquí', icono: '>_', atajo: 'Ctrl+`', accion: () => abrirTerminal(this.ruta) },
+      { texto: 'Limpiar proyectos…', icono: '🧹', accion: () => abrirLimpieza(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
     ]);
   }
@@ -762,6 +821,8 @@ export class Panel {
     this.el.addEventListener('pointerdown', () => activar(this), true);
 
     this.$('.mas').onclick = () => void this.nuevaPestana();
+    this.$('.e-git').onclick = (e) => menuRama(this, e.clientX, e.clientY);
+    this.$('.e-proy').onclick = () => abrirLimpieza(this.ruta, this.proyecto);
     const tira = this.$('.pestanas');
     tira.addEventListener('pointerdown', (e) => {
       const p = (e.target as HTMLElement).closest<HTMLElement>('.pestana');

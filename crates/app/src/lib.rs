@@ -3,6 +3,7 @@
 //! Esta es la única crate que conoce Tauri. Los comandos solo traducen: validan la entrada, llaman a
 //! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
+mod herramientas;
 mod miniaturas;
 mod organizar;
 mod previa;
@@ -24,9 +25,9 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 /// Estado compartido por todos los comandos.
-struct Estado {
+pub(crate) struct Estado {
     rutas: Option<Rutas>,
-    config: Mutex<Config>,
+    pub(crate) config: Mutex<Config>,
 }
 
 pub(crate) type Res<T> = Result<T, String>;
@@ -449,6 +450,8 @@ pub fn run() {
     let resultado = tauri::Builder::default()
         .manage(Estado { rutas, config: Mutex::new(config) })
         .manage(EstadoUso::default())
+        .manage(herramientas::EstadoProyectos::default())
+        .manage(herramientas::EstadoTerminal::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
@@ -595,6 +598,19 @@ pub fn run() {
             organizar::eliminar_duplicados,
             organizar::proponer_renombrado,
             organizar::aplicar_renombrado,
+            herramientas::estado_git,
+            herramientas::diff_git,
+            herramientas::proyecto_en,
+            herramientas::buscar_proyectos,
+            herramientas::cancelar_proyectos,
+            herramientas::limpiar_proyectos,
+            herramientas::editores,
+            herramientas::abrir_en_editor,
+            herramientas::abrir_terminal,
+            herramientas::escribir_terminal,
+            herramientas::redimensionar_terminal,
+            herramientas::cerrar_terminal,
+            herramientas::terminal_ir,
             nueva_ventana,
             leer_config,
             guardar_config,

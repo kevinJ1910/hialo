@@ -241,3 +241,26 @@ export interface PropuestaNombre {
   nuevo: string;
   error: string | null;
 }
+
+// ---------------------------------------------------------------- herramientas para desarrolladores
+export type CambioGit = 'ignorado' | 'sin_seguimiento' | 'renombrado' | 'eliminado' | 'nuevo' | 'modificado' | 'conflicto';
+export interface EstadoGit {
+  raiz: string;
+  rama: string;
+  separado: boolean;
+  adelante: number;
+  atras: number;
+  cambios: Record<string, CambioGit>;
+  total: number;
+}
+export interface DiffGit { texto: string; agregadas: number; quitadas: number; binario: boolean; truncado: boolean }
+export type TipoProyecto = 'node' | 'rust' | 'python' | 'java' | 'dot_net' | 'flutter' | 'go';
+export interface Limpiable { ruta: string; nombre: string; tamano: number; recomendado: boolean }
+export interface Proyecto { ruta: string; nombre: string; tipos: TipoProyecto[]; limpiables: Limpiable[]; modificado: number }
+export interface AvanceProyectos { carpetas: number; proyectos: number }
+export interface Editor { programa: string; nombre: string; ruta: string }
+export interface Herramientas { editor: string; argumentos: string[]; terminal: string; seguir_carpeta: boolean }
+/** Configuración de config.toml (solo lo que usa la interfaz; el resto se conserva tal cual). */
+export interface Config { herramientas: Herramientas; [otro: string]: unknown }
+export interface Terminal { id: number; interprete: string }
+export type SeguirTerminal = 'hecho' | 'ocupada' | 'no_citable';

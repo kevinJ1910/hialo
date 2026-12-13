@@ -167,3 +167,12 @@ mod pruebas_papelera {
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "hola");
     }
 }
+
+/// Número de procesos cuyo padre es `pid`. Sirve para saber si una terminal tiene un programa en
+/// marcha (y entonces no escribir en ella).
+pub fn procesos_hijos(pid: u32) -> usize {
+    let mut s = sysinfo::System::new();
+    s.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+    let padre = sysinfo::Pid::from_u32(pid);
+    s.processes().values().filter(|p| p.parent() == Some(padre)).count()
+}
