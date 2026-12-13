@@ -1,0 +1,14 @@
+[package]
+name = "hialo-plugins"
+description = "Sistema de plugins de Hialo (fase 8): WASM aislado con permisos explícitos."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

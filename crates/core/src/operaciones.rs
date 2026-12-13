@@ -1,64 +1,35 @@
-//! Operaciones sobre archivos (copiar, mover, renombrar, papelera…) e información del sistema.
+//! Operaciones sobre archivos: copiar, mover, renombrar, crear carpetas y leer texto.
+//!
+//! Eliminar no está aquí: siempre se envía a la papelera del sistema, que es cosa de `hialo-platform`.
 
-use serde::Serialize;
+use crate::{Error, Resultado};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize)]
-pub struct Unidad {
-    pub nombre: String,
-    pub punto_montaje: String,
-    pub total: u64,
-    pub libre: u64,
-}
-
-#[derive(Serialize)]
-pub struct Acceso {
-    pub nombre: String,
-    pub ruta: String,
-    pub icono: String,
-}
-
-pub fn unidades() -> Vec<Unidad> {
-    let discos = sysinfo::Disks::new_with_refreshed_list();
-    discos
-        .iter()
-        .map(|d| Unidad {
-            nombre: {
-                let n = d.name().to_string_lossy().into_owned();
-                if n.is_empty() { d.mount_point().to_string_lossy().into_owned() } else { n }
-            },
-            punto_montaje: d.mount_point().to_string_lossy().into_owned(),
-            total: d.total_space(),
-            libre: d.available_space(),
-        })
-        .collect()
-}
-
-pub fn accesos_rapidos() -> Vec<Acceso> {
-    let candidatos: [(&str, Option<PathBuf>, &str); 7] = [
-        ("Inicio", dirs::home_dir(), "home"),
-        ("Escritorio", dirs::desktop_dir(), "desktop"),
-        ("Descargas", dirs::download_dir(), "download"),
-        ("Documentos", dirs::document_dir(), "document"),
-        ("Imágenes", dirs::picture_dir(), "image"),
-        ("Música", dirs::audio_dir(), "music"),
-        ("Vídeos", dirs::video_dir(), "video"),
+/// Comprueba que `nombre` sea un único componente válido en Windows (y por tanto en otros sistemas).
+/// Evita *path traversal* (`..`, separadores) y nombres que Windows no admite.
+pub fn validar_nombre(nombre: &str) -> Resultado<()> {
+    const PROHIBIDOS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+    const RESERVADOS: [&str; 22] = [
+        "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4",
+        "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
     ];
-    candidatos
-        .into_iter()
-        .filter_map(|(n, p, i)| {
-            p.filter(|p| p.exists()).map(|p| Acceso {
-                nombre: n.into(),
-                ruta: p.to_string_lossy().into_owned(),
-                icono: i.into(),
-            })
-        })
-        .collect()
+    let base = nombre.split('.').next().unwrap_or_default().to_lowercase();
+    let invalido = nombre.trim().is_empty()
+        || nombre == "."
+        || nombre == ".."
+        || nombre.ends_with(['.', ' '])
+        || nombre.chars().any(|c| c.is_control() || PROHIBIDOS.contains(&c))
+        || RESERVADOS.contains(&base.as_str())
+        || nombre.len() > 255;
+    if invalido {
+        Err(Error::NombreInvalido)
+    } else {
+        Ok(())
+    }
 }
 
-fn copiar_recursivo(origen: &Path, destino: &Path) -> io::Result<()> {
+fn copiar_recursivo(origen: &Path, destino: &Path) -> Resultado<()> {
     if origen.is_dir() {
         fs::create_dir_all(destino)?;
         for e in fs::read_dir(origen)? {
@@ -91,26 +62,26 @@ fn destino_libre(dir: &Path, nombre: &std::ffi::OsStr) -> PathBuf {
     }
 }
 
-pub fn copiar(origenes: &[String], destino: &str) -> io::Result<()> {
+pub fn copiar(origenes: &[String], destino: &str) -> Resultado<()> {
     let dir = Path::new(destino);
     for o in origenes {
         let o = Path::new(o);
-        let nombre = o.file_name().ok_or_else(|| io::Error::other("ruta inválida"))?;
+        let nombre = o.file_name().ok_or_else(|| Error::RutaInvalida(o.display().to_string()))?;
         if o.is_dir() && dir.starts_with(o) {
-            return Err(io::Error::other("No se puede copiar una carpeta dentro de sí misma"));
+            return Err(Error::DentroDeSiMisma("copiar"));
         }
         copiar_recursivo(o, &destino_libre(dir, nombre))?;
     }
     Ok(())
 }
 
-pub fn mover(origenes: &[String], destino: &str) -> io::Result<()> {
+pub fn mover(origenes: &[String], destino: &str) -> Resultado<()> {
     let dir = Path::new(destino);
     for o in origenes {
         let o = Path::new(o);
-        let nombre = o.file_name().ok_or_else(|| io::Error::other("ruta inválida"))?;
+        let nombre = o.file_name().ok_or_else(|| Error::RutaInvalida(o.display().to_string()))?;
         if o.is_dir() && dir.starts_with(o) {
-            return Err(io::Error::other("No se puede mover una carpeta dentro de sí misma"));
+            return Err(Error::DentroDeSiMisma("mover"));
         }
         if o.parent() == Some(dir) {
             continue; // ya está en el destino
@@ -119,47 +90,43 @@ pub fn mover(origenes: &[String], destino: &str) -> io::Result<()> {
         if fs::rename(o, &dest).is_err() {
             // Otra unidad: copiar y borrar.
             copiar_recursivo(o, &dest)?;
-            if o.is_dir() { fs::remove_dir_all(o)? } else { fs::remove_file(o)? }
+            if o.is_dir() {
+                fs::remove_dir_all(o)?
+            } else {
+                fs::remove_file(o)?
+            }
         }
     }
     Ok(())
 }
 
-pub fn renombrar(ruta: &str, nuevo: &str) -> io::Result<String> {
-    if nuevo.is_empty() || nuevo.contains(['/', '\\']) {
-        return Err(io::Error::other("Nombre no válido"));
-    }
+pub fn renombrar(ruta: &str, nuevo: &str) -> Resultado<String> {
+    validar_nombre(nuevo)?;
     let p = Path::new(ruta);
-    let dest = p.parent().ok_or_else(|| io::Error::other("ruta inválida"))?.join(nuevo);
+    let dest = p.parent().ok_or_else(|| Error::RutaInvalida(ruta.to_string()))?.join(nuevo);
     if dest.exists() {
-        return Err(io::Error::other("Ya existe un elemento con ese nombre"));
+        return Err(Error::YaExiste);
     }
     fs::rename(p, &dest)?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
-pub fn crear_carpeta(dir: &str, nombre: &str) -> io::Result<String> {
-    if nombre.is_empty() || nombre.contains(['/', '\\']) {
-        return Err(io::Error::other("Nombre no válido"));
-    }
+pub fn crear_carpeta(dir: &str, nombre: &str) -> Resultado<String> {
+    validar_nombre(nombre)?;
     let dest = Path::new(dir).join(nombre);
     fs::create_dir(&dest)?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
 /// Lee el inicio de un archivo de texto para la vista previa (máx. `max` bytes).
-pub fn leer_texto(ruta: &str, max: usize) -> io::Result<String> {
+pub fn leer_texto(ruta: &str, max: usize) -> Resultado<String> {
     use std::io::Read;
     let mut buf = Vec::with_capacity(max.min(64 * 1024));
     fs::File::open(ruta)?.take(max as u64).read_to_end(&mut buf)?;
     if buf.iter().take(4096).any(|&b| b == 0) {
-        return Err(io::Error::other("Archivo binario"));
+        return Err(Error::Binario);
     }
     Ok(String::from_utf8_lossy(&buf).into_owned())
-}
-
-pub fn a_papelera(rutas: &[String]) -> Result<(), String> {
-    trash::delete_all(rutas).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -179,6 +146,16 @@ mod tests {
         fs::write(d.join("a.txt"), "x").unwrap();
         copiar(&[d.join("a.txt").to_string_lossy().into()], d.to_str().unwrap()).unwrap();
         assert!(d.join("a (copia).txt").exists());
+    }
+
+    #[test]
+    fn rechaza_nombres_peligrosos() {
+        for n in ["", " ", ".", "..", "a/b", "a\\b", "..\\x", "con", "NUL.txt", "a:b", "x.", "tab\t"] {
+            assert!(validar_nombre(n).is_err(), "debería rechazar {n:?}");
+        }
+        for n in ["hola.txt", ".gitignore", "año 2026", "con-texto.md"] {
+            assert!(validar_nombre(n).is_ok(), "debería aceptar {n:?}");
+        }
     }
 
     #[test]

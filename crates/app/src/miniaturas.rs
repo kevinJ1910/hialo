@@ -19,7 +19,7 @@ pub fn configurar(dir: PathBuf) {
 pub fn obtener(ruta: &Path) -> Result<(Vec<u8>, &'static str), String> {
     let meta = std::fs::metadata(ruta).map_err(|e| e.to_string())?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (ruta, meta.len(), crate::modelo::ms(meta.modified())).hash(&mut h);
+    (ruta, meta.len(), hialo_core::modelo::ms(meta.modified())).hash(&mut h);
     let clave = format!("{:016x}", h.finish());
 
     if let Some(dir) = DIR_CACHE.get() {

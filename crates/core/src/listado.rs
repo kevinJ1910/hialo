@@ -2,13 +2,14 @@
 
 use crate::modelo::{cmp_natural, entrada_con_meta, Entrada, Tipo};
 use crate::tamanos;
+use crate::Resultado;
+use parking_lot::Mutex;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock};
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -36,7 +37,12 @@ pub struct Filtro {
 
 impl Filtro {
     fn activo(&self) -> bool {
-        !self.tipos.is_empty() || self.tam_min.is_some() || self.tam_max.is_some() || self.desde.is_some() || self.hasta.is_some() || !self.texto.is_empty()
+        !self.tipos.is_empty()
+            || self.tam_min.is_some()
+            || self.tam_max.is_some()
+            || self.desde.is_some()
+            || self.hasta.is_some()
+            || !self.texto.is_empty()
     }
 
     pub fn acepta(&self, e: &Entrada, texto_min: &str) -> bool {
@@ -84,7 +90,7 @@ fn verdadero() -> bool {
     true
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct Listado {
     pub entradas: Vec<Entrada>,
     /// Elementos en el origen antes de aplicar filtros (sin contar ocultos si no se muestran).
@@ -95,7 +101,7 @@ const MAX_CACHE: usize = 48;
 static CACHE: LazyLock<Mutex<HashMap<PathBuf, Arc<Vec<Entrada>>>>> = LazyLock::new(Default::default);
 static BUSQUEDAS: LazyLock<Mutex<HashMap<String, Arc<Vec<Entrada>>>>> = LazyLock::new(Default::default);
 
-pub fn leer_dir(ruta: &str) -> io::Result<Vec<Entrada>> {
+pub fn leer_dir(ruta: &str) -> Resultado<Vec<Entrada>> {
     let lectura: Vec<_> = fs::read_dir(ruta)?.filter_map(|e| e.ok()).collect();
     // En Windows DirEntry::metadata no hace una llamada extra; en paralelo para carpetas enormes.
     Ok(lectura
@@ -112,15 +118,15 @@ pub fn leer_dir(ruta: &str) -> io::Result<Vec<Entrada>> {
         .collect())
 }
 
-fn base_carpeta(ruta: &str, forzar: bool) -> io::Result<Arc<Vec<Entrada>>> {
+fn base_carpeta(ruta: &str, forzar: bool) -> Resultado<Arc<Vec<Entrada>>> {
     let clave = PathBuf::from(ruta);
     if !forzar {
-        if let Some(v) = CACHE.lock().unwrap().get(&clave) {
+        if let Some(v) = CACHE.lock().get(&clave) {
             return Ok(v.clone());
         }
     }
     let v = Arc::new(leer_dir(ruta)?);
-    let mut c = CACHE.lock().unwrap();
+    let mut c = CACHE.lock();
     if c.len() >= MAX_CACHE {
         c.clear();
     }
@@ -129,16 +135,16 @@ fn base_carpeta(ruta: &str, forzar: bool) -> io::Result<Arc<Vec<Entrada>>> {
 }
 
 pub fn guardar_busqueda(canal: &str, v: Vec<Entrada>) {
-    BUSQUEDAS.lock().unwrap().insert(canal.to_string(), Arc::new(v));
+    BUSQUEDAS.lock().insert(canal.to_string(), Arc::new(v));
 }
 
 pub fn olvidar_busqueda(canal: &str) {
-    BUSQUEDAS.lock().unwrap().remove(canal);
+    BUSQUEDAS.lock().remove(canal);
 }
 
 /// Quita de la caché las carpetas afectadas por una operación.
 pub fn invalidar(rutas: &[PathBuf]) {
-    let mut c = CACHE.lock().unwrap();
+    let mut c = CACHE.lock();
     for r in rutas {
         c.remove(r);
     }
@@ -155,7 +161,11 @@ pub fn ordenar(v: &mut [Entrada], orden: Orden, asc: bool) {
                 Orden::Tipo => a.tipo.cmp(&b.tipo).then_with(|| a.extension.cmp(&b.extension)),
             }
             .then_with(|| cmp_natural(&a.clave, &b.clave));
-            if asc { o } else { o.reverse() }
+            if asc {
+                o
+            } else {
+                o.reverse()
+            }
         })
     };
     if v.len() > 4096 {
@@ -165,10 +175,10 @@ pub fn ordenar(v: &mut [Entrada], orden: Orden, asc: bool) {
     }
 }
 
-pub fn consultar(q: &Consulta) -> io::Result<Listado> {
+pub fn consultar(q: &Consulta) -> Resultado<Listado> {
     let base = match &q.origen {
         Origen::Carpeta { ruta } => base_carpeta(ruta, q.forzar)?,
-        Origen::Busqueda { canal } => BUSQUEDAS.lock().unwrap().get(canal).cloned().unwrap_or_default(),
+        Origen::Busqueda { canal } => BUSQUEDAS.lock().get(canal).cloned().unwrap_or_default(),
     };
     let texto = q.filtro.texto.to_lowercase();
     let filtrar = q.filtro.activo();
@@ -203,7 +213,14 @@ mod tests {
         for n in ["img10.png", "img2.png", "a.txt"] {
             fs::write(d.join(n), "x").unwrap();
         }
-        let q = Consulta { origen: Origen::Carpeta { ruta: d.to_string_lossy().into() }, orden: Orden::Nombre, asc: true, ocultos: true, filtro: Filtro::default(), forzar: true };
+        let q = Consulta {
+            origen: Origen::Carpeta { ruta: d.to_string_lossy().into() },
+            orden: Orden::Nombre,
+            asc: true,
+            ocultos: true,
+            filtro: Filtro::default(),
+            forzar: true,
+        };
         let n: Vec<_> = consultar(&q).unwrap().entradas.into_iter().map(|e| e.nombre).collect();
         assert_eq!(n, ["zeta", "a.txt", "img2.png", "img10.png"]);
     }

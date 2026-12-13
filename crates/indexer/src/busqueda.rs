@@ -1,11 +1,12 @@
 //! Búsqueda recursiva en paralelo (jwalk), en segundo plano y cancelable.
 //! Los resultados se acumulan en `listado` para que la interfaz los ordene y filtre igual que una carpeta.
 
-use crate::listado;
-use crate::modelo::entrada_con_meta;
+use hialo_core::listado;
+use hialo_core::modelo::entrada_con_meta;
+use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 const MAX_RESULTADOS: usize = 10_000;
@@ -17,7 +18,7 @@ where
     F: Fn(usize, bool) + Send + 'static,
 {
     let cancelar = Arc::new(AtomicBool::new(false));
-    if let Some(a) = TRABAJOS.lock().unwrap().insert(canal.clone(), cancelar.clone()) {
+    if let Some(a) = TRABAJOS.lock().insert(canal.clone(), cancelar.clone()) {
         a.store(true, Ordering::Relaxed);
     }
     listado::guardar_busqueda(&canal, Vec::new());
@@ -54,7 +55,7 @@ where
 }
 
 pub fn cancelar(canal: &str) {
-    if let Some(c) = TRABAJOS.lock().unwrap().remove(canal) {
+    if let Some(c) = TRABAJOS.lock().remove(canal) {
         c.store(true, Ordering::Relaxed);
     }
     listado::olvidar_busqueda(canal);

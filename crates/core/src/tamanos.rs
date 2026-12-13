@@ -1,11 +1,12 @@
 //! Cálculo del tamaño de carpetas en segundo plano, en paralelo, cancelable y con caché.
 
+use parking_lot::{Mutex, RwLock};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, RwLock};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 /// Tamaños calculados: ruta → (bytes, cuándo).
@@ -19,16 +20,16 @@ const FRESCO: Duration = Duration::from_secs(90);
 const PROF_CACHE: usize = 3;
 
 pub fn en_cache(ruta: &str) -> Option<u64> {
-    CACHE.read().unwrap().get(Path::new(ruta)).map(|(t, _)| *t)
+    CACHE.read().get(Path::new(ruta)).map(|(t, _)| *t)
 }
 
 fn fresco(ruta: &Path) -> Option<u64> {
-    CACHE.read().unwrap().get(ruta).filter(|(_, i)| i.elapsed() < FRESCO).map(|(t, _)| *t)
+    CACHE.read().get(ruta).filter(|(_, i)| i.elapsed() < FRESCO).map(|(t, _)| *t)
 }
 
 /// Borra la ruta y todos sus antecesores de la caché (su tamaño cambió).
 pub fn invalidar(ruta: &Path) {
-    let mut c = CACHE.write().unwrap();
+    let mut c = CACHE.write();
     let mut p = Some(ruta);
     while let Some(x) = p {
         c.remove(x);
@@ -65,10 +66,14 @@ fn recorrer(ruta: &Path, cancelar: &AtomicBool, prof: usize) -> Option<u64> {
             archivos += m.len();
         }
     }
-    let sub: Option<u64> = subdirs.par_iter().map(|d| recorrer(d, cancelar, prof + 1)).try_fold(|| 0u64, |a, b| b.map(|b| a + b)).try_reduce(|| 0, |a, b| Some(a + b));
+    let sub: Option<u64> = subdirs
+        .par_iter()
+        .map(|d| recorrer(d, cancelar, prof + 1))
+        .try_fold(|| 0u64, |a, b| b.map(|b| a + b))
+        .try_reduce(|| 0, |a, b| Some(a + b));
     let total = archivos + sub?;
     if prof <= PROF_CACHE {
-        CACHE.write().unwrap().insert(ruta.to_path_buf(), (total, Instant::now()));
+        CACHE.write().insert(ruta.to_path_buf(), (total, Instant::now()));
     }
     Some(total)
 }
@@ -80,7 +85,7 @@ where
     F: Fn(String, u64) + Send + Sync + 'static,
 {
     let cancelar = Arc::new(AtomicBool::new(false));
-    if let Some(anterior) = TRABAJOS.lock().unwrap().insert(canal.clone(), cancelar.clone()) {
+    if let Some(anterior) = TRABAJOS.lock().insert(canal.clone(), cancelar.clone()) {
         anterior.store(true, Ordering::Relaxed);
     }
     std::thread::spawn(move || {
@@ -96,7 +101,7 @@ where
                 avisar(r.clone(), t);
             }
         });
-        let mut t = TRABAJOS.lock().unwrap();
+        let mut t = TRABAJOS.lock();
         if t.get(&canal).is_some_and(|c| Arc::ptr_eq(c, &cancelar)) {
             t.remove(&canal);
         }
@@ -104,7 +109,7 @@ where
 }
 
 pub fn cancelar(canal: &str) {
-    if let Some(c) = TRABAJOS.lock().unwrap().remove(canal) {
+    if let Some(c) = TRABAJOS.lock().remove(canal) {
         c.store(true, Ordering::Relaxed);
     }
 }

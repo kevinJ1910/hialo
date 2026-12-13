@@ -1,15 +1,26 @@
-mod busqueda;
-mod fs_ops;
-mod listado;
-mod miniaturas;
-mod modelo;
-mod tamanos;
+//! Aplicación de escritorio: une las crates del núcleo con la interfaz mediante Tauri.
+//!
+//! Esta es la única crate que conoce Tauri. Los comandos solo traducen: validan la entrada, llaman a
+//! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
-use fs_ops::{Acceso, Unidad};
-use listado::{Consulta, Listado};
+mod miniaturas;
+mod registro;
+
+use hialo_core::config::{Config, Rutas};
+use hialo_core::listado::{self, Consulta, Listado};
+use hialo_core::{modelo, operaciones, tamanos};
+use hialo_indexer::busqueda;
+use hialo_platform::{Acceso, Nativo, Sistema, Unidad};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+/// Estado compartido por todos los comandos.
+struct Estado {
+    rutas: Option<Rutas>,
+    config: Mutex<Config>,
+}
 
 type Res<T> = Result<T, String>;
 
@@ -82,12 +93,12 @@ fn cancelar_busqueda(canal: String) {
 
 #[tauri::command]
 async fn unidades() -> Vec<Unidad> {
-    tauri::async_runtime::spawn_blocking(fs_ops::unidades).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(|| Nativo.unidades()).await.unwrap_or_default()
 }
 
 #[tauri::command]
 fn accesos_rapidos() -> Vec<Acceso> {
-    fs_ops::accesos_rapidos()
+    Nativo.accesos_rapidos()
 }
 
 #[tauri::command]
@@ -102,13 +113,13 @@ fn carpeta_padre(ruta: String) -> Option<String> {
 
 #[tauri::command]
 fn abrir(ruta: String) -> Res<()> {
-    open::that_detached(ruta).map_err(texto)
+    Nativo.abrir(Path::new(&ruta)).map_err(texto)
 }
 
 #[tauri::command]
 async fn copiar(origenes: Vec<String>, destino: String) -> Res<()> {
     bloqueante(move || {
-        let r = fs_ops::copiar(&origenes, &destino).map_err(texto);
+        let r = operaciones::copiar(&origenes, &destino).map_err(texto);
         invalidar(&[], Some(&destino));
         r
     })
@@ -118,7 +129,7 @@ async fn copiar(origenes: Vec<String>, destino: String) -> Res<()> {
 #[tauri::command]
 async fn mover(origenes: Vec<String>, destino: String) -> Res<()> {
     bloqueante(move || {
-        let r = fs_ops::mover(&origenes, &destino).map_err(texto);
+        let r = operaciones::mover(&origenes, &destino).map_err(texto);
         invalidar(&origenes, Some(&destino));
         r
     })
@@ -128,7 +139,7 @@ async fn mover(origenes: Vec<String>, destino: String) -> Res<()> {
 #[tauri::command]
 async fn renombrar(ruta: String, nuevo: String) -> Res<String> {
     bloqueante(move || {
-        let r = fs_ops::renombrar(&ruta, &nuevo).map_err(texto);
+        let r = operaciones::renombrar(&ruta, &nuevo).map_err(texto);
         invalidar(&[ruta], None);
         r
     })
@@ -138,7 +149,7 @@ async fn renombrar(ruta: String, nuevo: String) -> Res<String> {
 #[tauri::command]
 async fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
     bloqueante(move || {
-        let r = fs_ops::crear_carpeta(&dir, &nombre).map_err(texto);
+        let r = operaciones::crear_carpeta(&dir, &nombre).map_err(texto);
         invalidar(&[], Some(&dir));
         r
     })
@@ -148,7 +159,8 @@ async fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
 #[tauri::command]
 async fn eliminar(rutas: Vec<String>) -> Res<()> {
     bloqueante(move || {
-        let r = fs_ops::a_papelera(&rutas);
+        let lista: Vec<PathBuf> = rutas.iter().map(PathBuf::from).collect();
+        let r = Nativo.a_papelera(&lista).map_err(texto);
         invalidar(&rutas, None);
         r
     })
@@ -157,7 +169,23 @@ async fn eliminar(rutas: Vec<String>) -> Res<()> {
 
 #[tauri::command]
 async fn leer_texto(ruta: String) -> Res<String> {
-    bloqueante(move || fs_ops::leer_texto(&ruta, 64 * 1024).map_err(texto)).await
+    bloqueante(move || operaciones::leer_texto(&ruta, 64 * 1024).map_err(texto)).await
+}
+
+#[tauri::command]
+fn leer_config(estado: State<'_, Estado>) -> Config {
+    estado.config.lock().map(|c| c.clone()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn guardar_config(estado: State<'_, Estado>, config: Config) -> Res<()> {
+    if let Some(r) = &estado.rutas {
+        config.guardar(&r.archivo_config()).map_err(texto)?;
+    }
+    if let Ok(mut c) = estado.config.lock() {
+        *c = config;
+    }
+    Ok(())
 }
 
 /// Abre una ventana nueva de Hialo en la ruta indicada (p. ej. al sacar una pestaña).
@@ -178,8 +206,15 @@ fn nueva_ventana(app: AppHandle, ruta: String) -> Res<()> {
         .map_err(texto)
 }
 
+/// Punto de entrada: carga la configuración, inicia el registro y abre la ventana principal.
 pub fn run() {
-    tauri::Builder::default()
+    let rutas = Rutas::sistema();
+    let config = rutas.as_ref().map(|r| Config::cargar(&r.archivo_config())).unwrap_or_default();
+    registro::iniciar(rutas.as_ref().map(|r| r.datos.join("registros")), &config.registro.nivel);
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "iniciando Hialo");
+
+    let resultado = tauri::Builder::default()
+        .manage(Estado { rutas, config: Mutex::new(config) })
         .setup(|app| {
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
@@ -198,13 +233,39 @@ pub fn run() {
                         .body(bytes),
                     Err(e) => tauri::http::Response::builder().status(404).body(e.into_bytes()),
                 };
-                respuesta.respond(r.unwrap());
+                match r {
+                    Ok(r) => respuesta.respond(r),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "respuesta de miniatura no válida");
+                        respuesta.respond(tauri::http::Response::new(Vec::new()));
+                    }
+                }
             });
         })
         .invoke_handler(tauri::generate_handler![
-            consultar, calcular_tamanos, cancelar_tamanos, buscar, cancelar_busqueda, unidades, accesos_rapidos, info,
-            carpeta_padre, abrir, copiar, mover, renombrar, crear_carpeta, eliminar, leer_texto, nueva_ventana
+            consultar,
+            calcular_tamanos,
+            cancelar_tamanos,
+            buscar,
+            cancelar_busqueda,
+            unidades,
+            accesos_rapidos,
+            info,
+            carpeta_padre,
+            abrir,
+            copiar,
+            mover,
+            renombrar,
+            crear_carpeta,
+            eliminar,
+            leer_texto,
+            nueva_ventana,
+            leer_config,
+            guardar_config
         ])
-        .run(tauri::generate_context!())
-        .expect("error al iniciar Hialo");
+        .run(tauri::generate_context!());
+    if let Err(e) = resultado {
+        tracing::error!(error = %e, "Hialo se cerró por un error");
+        std::process::exit(1);
+    }
 }

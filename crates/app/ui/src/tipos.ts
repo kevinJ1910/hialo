@@ -1,4 +1,4 @@
-// Tipos que reflejan las estructuras serializadas por el núcleo en Rust (src-tauri/src).
+// Tipos que reflejan las estructuras serializadas por el núcleo en Rust (crates/core y crates/app).
 
 export type Tipo = 'carpeta' | 'imagen' | 'video' | 'audio' | 'documento' | 'comprimido' | 'codigo' | 'ejecutable' | 'otro';
 

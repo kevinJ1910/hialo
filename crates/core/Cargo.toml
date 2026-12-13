@@ -1,0 +1,23 @@
+[package]
+name = "hialo-core"
+description = "Núcleo de Hialo: modelo, listado, filtros, tamaños, operaciones y configuración. Sin dependencias de interfaz."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+rayon.workspace = true
+toml.workspace = true
+directories.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

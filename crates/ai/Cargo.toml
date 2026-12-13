@@ -1,0 +1,14 @@
+[package]
+name = "hialo-ai"
+description = "Integración con Claude (fase 7). Apagada por defecto; la IA solo propone y el usuario aprueba."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

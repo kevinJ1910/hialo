@@ -42,12 +42,12 @@ pub fn tipo_de_extension(ext: &str) -> Tipo {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" | "avif" | "heic" | "tif" | "tiff" | "raw" => Tipo::Imagen,
         "mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm" | "flv" | "m4v" => Tipo::Video,
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "wma" | "opus" => Tipo::Audio,
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "txt" | "md" | "rtf" | "csv" | "epub" => Tipo::Documento,
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "iso" | "cab" => Tipo::Comprimido,
-        "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "java" | "c" | "h" | "cpp" | "hpp" | "cs" | "go" | "rb" | "php" | "html"
-        | "css" | "scss" | "json" | "toml" | "yaml" | "yml" | "xml" | "sh" | "ps1" | "bat" | "sql" | "kt" | "swift" | "vue" => {
-            Tipo::Codigo
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "txt" | "md" | "rtf" | "csv" | "epub" => {
+            Tipo::Documento
         }
+        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "iso" | "cab" => Tipo::Comprimido,
+        "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "java" | "c" | "h" | "cpp" | "hpp" | "cs" | "go" | "rb" | "php" | "html" | "css"
+        | "scss" | "json" | "toml" | "yaml" | "yml" | "xml" | "sh" | "ps1" | "bat" | "sql" | "kt" | "swift" | "vue" => Tipo::Codigo,
         "exe" | "msi" | "appx" | "msix" | "dll" | "com" | "lnk" => Tipo::Ejecutable,
         _ => Tipo::Otro,
     }
@@ -73,16 +73,9 @@ pub fn ms(t: std::io::Result<std::time::SystemTime>) -> u64 {
 
 /// Construye la entrada a partir de metadatos ya leídos (evita una llamada extra al sistema).
 pub fn entrada_con_meta(path: &Path, meta: &fs::Metadata) -> Entrada {
-    let nombre = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string_lossy().into_owned());
+    let nombre = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned());
     let es_dir = meta.is_dir();
-    let extension = if es_dir {
-        String::new()
-    } else {
-        path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
-    };
+    let extension = if es_dir { String::new() } else { path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default() };
     Entrada {
         tipo: if es_dir { Tipo::Carpeta } else { tipo_de_extension(&extension) },
         oculto: es_oculto(path, meta),

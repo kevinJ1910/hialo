@@ -1,0 +1,23 @@
+[package]
+name = "hialo-platform"
+description = "Funciones que dependen del sistema operativo (unidades, carpetas conocidas, papelera, abrir archivos)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+trash = "5"
+sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
+dirs = "5"
+open = "5"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
