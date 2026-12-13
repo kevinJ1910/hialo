@@ -31,6 +31,9 @@
 - **Terminal integrada** (Ctrl+`): PowerShell, cmd o tu shell bajo los paneles; sigue la carpeta que estás viendo sin interrumpir un programa en marcha.
 - **Limpieza de proyectos**: detecta proyectos Node, Rust, Python, Java, .NET y Flutter y muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones; se envían a la papelera y se pueden recuperar.
 - **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed… o el que configures, con sus argumentos.
+- **Historial de versiones** por carpeta: cada cambio se guarda solo (sin duplicar contenido), con diff frente al archivo actual, restaurar y recuperar archivos borrados.
+- **Bóveda cifrada**: carpetas `.boveda` cifradas con XChaCha20-Poly1305 y Argon2id; se bloquean solas tras 10 minutos. Si olvidas la contraseña no hay forma de recuperarla.
+- **Sincronizar con otra unidad**: compara antes de copiar, eliges qué aplicar y lo reemplazado queda en una carpeta de respaldo del destino durante 30 días.
 - **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
 ## Rendimiento

@@ -88,6 +88,12 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 | portable-pty | pseudoterminal multiplataforma (ConPTY en Windows) para la terminal integrada (D-027) | app |
 | sysinfo (función `system`) | saber si la terminal tiene un programa en marcha antes de escribir en ella (D-027) | platform |
 | @xterm/xterm, @xterm/addon-fit | emulador de terminal en la interfaz, cargado solo al abrir la terminal (D-027) | app/ui |
+| chacha20poly1305 | cifrado autenticado XChaCha20-Poly1305 de RustCrypto (auditado por NCC Group) para la bóveda (D-031) | core |
+| aead-stream | cifrado por bloques STREAM (Hoang, Reyhanitabar, Rogaway, Vizár) para archivos grandes sin cargarlos en memoria (D-031) | core |
+| argon2 | derivar la clave de la contraseña con Argon2id, ganador de la Password Hashing Competition (D-031) | core |
+| zeroize | borrar de la memoria claves y contraseñas en cuanto dejan de usarse (D-031) | core, app |
+| getrandom | aleatoriedad del sistema operativo para sales, claves y nonces (D-031) | core |
+| serde_json (en core) | cabecera e índice de la bóveda y perfiles de sincronización (D-031, D-032) | core |
 | solid-js, vite-plugin-solid | componentes reactivos de la interfaz (D-002, D-014) | app/ui |
 | tempfile, proptest, criterion | carpetas temporales, pruebas por propiedades, benchmarks | dev |
 
@@ -221,3 +227,37 @@ El editor se busca en el PATH (en Windows con PATHEXT, porque `code` es `code.cm
 argumentos son una lista y `{ruta}` se sustituye dentro de cada uno; nunca se unen en una cadena ni pasan por un shell (la
 biblioteca estándar de Rust escapa los argumentos de los `.cmd` y rechaza los que no se pueden escapar). Por defecto se usa
 el primero que se encuentre: VS Code, Cursor, VSCodium, Zed, Sublime Text, Notepad++, IntelliJ IDEA o el Bloc de notas.
+
+## D-030 · Historial de versiones con almacén por contenido (fase 6)
+
+Se activa por carpeta (desactivado por defecto). Un vigilante `notify` recursivo guarda cada archivo 2 s después de su último
+cambio para no copiarlo a medio escribir; no se guarda nada si el tamaño y la fecha no cambiaron o si el BLAKE3 coincide con
+la última versión. Cada contenido se guarda una sola vez en `datos/versiones/objetos/ab/<blake3>` (se copia a un temporal
+mientras se calcula el hash y luego se renombra) y SQLite apunta a él, así que diez versiones iguales ocupan una. Se excluyen
+`.git`, `node_modules`, `target`, entornos virtuales, temporales de Office, descargas a medias y las bóvedas. Cada 6 horas se
+borran las versiones más antiguas que los días de la carpeta, pero siempre quedan las tres últimas de cada archivo. Restaurar
+en su sitio guarda antes lo actual, así que nunca se pierde nada; también se puede restaurar como copia y recuperar archivos
+borrados. Se eligió un almacén propio frente a VSS o al historial de archivos de Windows porque funciona en cualquier unidad
+y sin permisos de administrador.
+
+## D-031 · Bóveda cifrada sin criptografía propia (fase 6)
+
+Una bóveda es una carpeta `Nombre.boveda` que se puede copiar o sincronizar como cualquier otra. Solo se usan bibliotecas
+de RustCrypto: la contraseña pasa por Argon2id (64 MiB, 3 pasadas; parámetros guardados y acotados al abrir para que un
+archivo manipulado no agote la memoria) y la clave resultante solo descifra una clave maestra aleatoria envuelta con
+XChaCha20-Poly1305, así que cambiar la contraseña no recifra los archivos. Cada archivo se cifra en bloques de 64 KiB con
+STREAM (XChaCha20-Poly1305, nonce aleatorio de 19 bytes por archivo y su identificador como dato asociado): detecta bloques
+alterados, reordenados, truncados o archivos intercambiados. El índice con los nombres también va cifrado. Antes de anotar un
+archivo se descifra entero y se compara su BLAKE3; solo entonces, si el usuario lo pide, el original va a la papelera y sus
+versiones se borran del historial (si no, quedarían copias sin cifrar). Las claves viven en `Zeroizing`, la bóveda se
+bloquea tras 10 minutos sin uso y la contraseña no se guarda en ningún sitio: **si se olvida, el contenido no se puede
+recuperar**, y la interfaz lo hace aceptar al crearla. Extraer nunca sobrescribe y quitar va a una papelera interna.
+
+## D-032 · Sincronización en un sentido con respaldo en el destino (fase 6)
+
+Perfiles de origen → destino (p. ej. un disco externo) guardados en SQLite. Primero se calcula un plan sin tocar nada
+(nuevos, modificados por tamaño o por fecha con 2 s de margen por FAT/exFAT, y sobrantes si se pide espejo exacto) y el
+usuario elige qué aplicar; al ejecutar se vuelve a planificar y solo se hace lo elegido que siga pendiente. Las unidades USB
+no tienen papelera, así que lo que se reemplaza o se quita del destino se mueve a `destino/.hialo-sync/respaldo/<fecha>/` y
+se borra a los 30 días. Cada copia va a un temporal y se renombra, para no dejar archivos a medias si se desconecta el disco.
+No hay sincronización en dos sentidos: resolver conflictos sin perder datos queda fuera del alcance de esta fase.
