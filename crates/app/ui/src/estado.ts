@@ -37,6 +37,7 @@ export const estado = {
   ajustes: { ...PREDETERMINADOS, ...leer<Partial<Ajustes>>('ajustes', {}) } as Ajustes,
   portapapeles: null as { rutas: string[]; cortar: boolean } | null,
   fijados: leer<string[]>('fijados', []),
+  recientes: leer<string[]>('recientes', []),
   activo: null as Panel | null,
   /** true en la ventana principal; las ventanas secundarias no guardan la disposición. */
   principal: !new URLSearchParams(location.search).has('ruta'),
@@ -47,6 +48,7 @@ export const bus = new Bus<{
   seleccion: Panel;
   activo: Panel;
   fijados: string[];
+  recientes: string[];
   portapapeles: null;
   /** Una operación cambió estas carpetas: los paneles que las muestran deben recargarse. */
   cambios: string[];
@@ -84,8 +86,23 @@ export function moverFijado(ruta: string, indice: number): void {
   bus.emit('fijados', v);
 }
 
+const MAX_RECIENTES = 8;
+
+/** Anota una carpeta visitada (la más reciente primero, sin duplicados). */
+export function anotarReciente(ruta: string): void {
+  const v = [ruta, ...estado.recientes.filter((r) => r.toLowerCase() !== ruta.toLowerCase())].slice(0, MAX_RECIENTES);
+  if (v.join('|') === estado.recientes.join('|')) return;
+  estado.recientes = v;
+  localStorage.setItem('recientes', JSON.stringify(v));
+  bus.emit('recientes', v);
+}
+
 // Otras ventanas de Hialo comparten localStorage: mantener fijados y ajustes sincronizados.
 window.addEventListener('storage', (e) => {
+  if (e.key === 'recientes') {
+    estado.recientes = leer('recientes', []);
+    bus.emit('recientes', estado.recientes);
+  }
   if (e.key === 'fijados') {
     estado.fijados = leer('fijados', []);
     bus.emit('fijados', estado.fijados);

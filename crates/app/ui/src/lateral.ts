@@ -18,6 +18,17 @@ function pintarFijados(): void {
   marcarActivo();
 }
 
+function pintarRecientes(): void {
+  // Las que ya están en Acceso rápido o en Fijados no se repiten.
+  const otras = new Set([...accesos.map((a) => a.ruta.toLowerCase()), ...estado.fijados.map((r) => r.toLowerCase())]);
+  const v = estado.recientes.filter((r) => !otras.has(r.toLowerCase())).slice(0, 5);
+  $('#t-recientes').classList.toggle('oculto', !v.length);
+  $('#recientes').innerHTML = v
+    .map((r) => `<div class="item-lateral" data-r="${escapar(r)}" title="${escapar(r)}"><span class="ic">🕘</span><span class="t">${escapar(nombreDe(r) || r)}</span></div>`)
+    .join('');
+  marcarActivo();
+}
+
 function pintar(): void {
   $('#accesos').innerHTML = accesos.map((a) => `<div class="item-lateral" data-r="${escapar(a.ruta)}"><span class="ic">${ICONOS[a.icono] ?? '📁'}</span><span class="t">${escapar(a.nombre)}</span></div>`).join('');
   $('#unidades').innerHTML = unidades
@@ -28,6 +39,7 @@ function pintar(): void {
     })
     .join('');
   pintarFijados();
+  pintarRecientes();
 }
 
 export function marcarActivo(): void {
@@ -64,7 +76,11 @@ export async function iniciarLateral(): Promise<Acceso[]> {
     const n = (e.target as HTMLElement).closest<HTMLElement>('.item-lateral[data-r]');
     if (n && e.button === 0) iniciarArrastreFijado(e, n.dataset.r!);
   });
-  bus.on('fijados', pintarFijados);
+  bus.on('fijados', () => {
+    pintarFijados();
+    pintarRecientes();
+  });
+  bus.on('recientes', pintarRecientes);
   bus.on('activo', marcarActivo);
   // Las unidades cambian al conectar un USB: refrescar de vez en cuando.
   setInterval(async () => {

@@ -80,6 +80,8 @@ export interface Pestana {
   asc: boolean;
   filtro: Filtro;
   vista: Vista;
+  /** Agrupar por tipo, fecha o tamaño. */
+  agrupar: 'nada' | 'tipo' | 'fecha' | 'tamano';
   /** Texto de la búsqueda recursiva en curso, o `null` si se muestra la carpeta. */
   busqueda: string | null;
   scroll: number;

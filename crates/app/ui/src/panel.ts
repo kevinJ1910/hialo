@@ -2,16 +2,17 @@
 // Puede haber varios paneles en la ventana (vista dividida).
 import { api, urlMiniatura } from './api';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
-import { activar, bus, estado, fijar } from './estado';
+import { activar, anotarReciente, bus, estado, fijar } from './estado';
 import { abrirFiltros } from './filtros';
 import { deshacer, historial, rehacer } from './historial';
-import { ListaVirtual } from './lista';
+import { ListaVirtual, type Grupo } from './lista';
+import { agrupar, type Agrupar } from './grupos';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
 import { filtroVacio, type Entrada, type Filtro, type Listado, type Orden, type Pestana } from './tipos';
 import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
 
 export function nuevaPestana(ruta: string): Pestana {
-  return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
+  return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', agrupar: 'nada', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
 }
 
 export const filtroActivo = (f: Filtro): number =>
@@ -169,6 +170,7 @@ export class Panel {
       return;
     }
     if (cambio) {
+      anotarReciente(ruta);
       t.sel.clear();
       t.ancla = null;
       t.filtro.texto = '';
@@ -227,6 +229,7 @@ export class Panel {
   private parcial = false;
   /** Canal con el que Rust vigila la carpeta que muestra este panel. */
   private readonly idVigilancia = nuevoId('vig');
+  private grupos: Grupo[] = [];
 
   async consultar({ forzar = false, animar = false, scroll }: { forzar?: boolean; animar?: boolean; scroll?: number } = {}): Promise<void> {
     const t = this.tab;
@@ -253,11 +256,13 @@ export class Panel {
   private mostrar(l: Listado, animar: boolean, scroll: number | undefined): void {
     const t = this.tab;
     this.parcial = l.parcial;
-    this.entradas = l.entradas;
+    const g = agrupar(l.entradas, t.agrupar ?? 'nada');
+    this.grupos = g.grupos;
+    this.entradas = g.entradas;
     this.total = l.total;
     this.indice = new Map(l.entradas.map((e, i) => [e.ruta, i]));
     for (const r of t.sel) if (!this.indice.has(r)) t.sel.delete(r);
-    this.lista.fijar(this.entradas, { animar: animar && estado.ajustes.anim, vista: t.vista });
+    this.lista.fijar(this.entradas, { animar: animar && estado.ajustes.anim, vista: t.vista, grupos: this.grupos });
     if (scroll !== undefined) this.lista.cont.scrollTop = scroll;
     this.pintarCabecera();
     this.pintarChips();
@@ -327,9 +332,15 @@ export class Panel {
     t.orden = k;
     void this.consultar();
   }
+  agruparPor(modo: Agrupar): void {
+    this.tab.agrupar = modo;
+    bus.emit('disposicion', null);
+    void this.consultar();
+  }
+
   cambiarVista(): void {
     this.tab.vista = this.tab.vista === 'lista' ? 'cuadricula' : 'lista';
-    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: estado.ajustes.anim });
+    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: estado.ajustes.anim, grupos: this.grupos });
     this.pintarCabecera();
   }
 
@@ -770,6 +781,6 @@ export class Panel {
   }
   /** Vuelve a crear las filas (p. ej. al activar o desactivar miniaturas). */
   repintar(): void {
-    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: true });
+    this.lista.fijar(this.entradas, { vista: this.tab.vista, animar: true, grupos: this.grupos });
   }
 }

@@ -1,4 +1,5 @@
 // Ventana emergente para filtrar (tipo, tamaño, fecha, nombre) y ordenar el contenido de un panel.
+import { AGRUPACIONES, type Agrupar } from './grupos';
 import type { Panel } from './panel';
 import { filtroVacio, type Orden, type Tipo } from './tipos';
 import { $, $$, el, ICONO_TIPO, NOMBRE_TIPO } from './util';
@@ -44,6 +45,8 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
       <h5>Ordenar por</h5>
       <div class="seg">${ORDENES.map(([k, n]) => `<button data-orden="${k}" class="${t.orden === k ? 'on' : ''}">${n}</button>`).join('')}
         <button data-dir title="Invertir orden">${t.asc ? '↑ Asc.' : '↓ Desc.'}</button></div>
+      <h5>Agrupar por</h5>
+      <div class="seg">${AGRUPACIONES.map(([k, n]) => `<button data-agrupar="${k}" class="${(t.agrupar ?? 'nada') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <h5>Tipo</h5>
       <div class="chips-sel">${TIPOS.map((k) => `<button data-tipo="${k}" class="${f.tipos.includes(k) ? 'on' : ''}">${ICONO_TIPO[k]} ${NOMBRE_TIPO[k]}</button>`).join('')}</div>
       <h5>Tamaño</h5>
@@ -74,6 +77,7 @@ export function abrirFiltros(panel: Panel, ancla: HTMLElement): void {
     if (!b) return;
     const f = panel.tab.filtro;
     if (b.dataset.orden) panel.ordenar(b.dataset.orden as Orden, panel.tab.orden === b.dataset.orden ? panel.tab.asc : undefined);
+    else if (b.dataset.agrupar) panel.agruparPor(b.dataset.agrupar as Agrupar);
     else if (b.hasAttribute('data-dir')) panel.ordenar(panel.tab.orden, !panel.tab.asc);
     else if (b.dataset.tipo) {
       const k = b.dataset.tipo as Tipo;
