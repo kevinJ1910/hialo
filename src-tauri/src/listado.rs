@@ -1,0 +1,227 @@
+//! Listado de carpetas con caché, filtros y orden hechos en Rust.
+
+use crate::modelo::{cmp_natural, entrada_con_meta, Entrada, Tipo};
+use crate::tamanos;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
+
+#[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Orden {
+    #[default]
+    Nombre,
+    Modificado,
+    Tamano,
+    Tipo,
+}
+
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct Filtro {
+    /// Vacío = todos los tipos.
+    pub tipos: Vec<Tipo>,
+    pub tam_min: Option<u64>,
+    pub tam_max: Option<u64>,
+    /// Rango de fecha de modificación en ms desde epoch.
+    pub desde: Option<u64>,
+    pub hasta: Option<u64>,
+    /// Filtra por nombre (contiene, sin distinguir mayúsculas).
+    pub texto: String,
+}
+
+impl Filtro {
+    fn activo(&self) -> bool {
+        !self.tipos.is_empty() || self.tam_min.is_some() || self.tam_max.is_some() || self.desde.is_some() || self.hasta.is_some() || !self.texto.is_empty()
+    }
+
+    pub fn acepta(&self, e: &Entrada, texto_min: &str) -> bool {
+        if !self.tipos.is_empty() && !self.tipos.contains(&e.tipo) {
+            return false;
+        }
+        if self.tam_min.is_some() || self.tam_max.is_some() {
+            // Una carpeta sin tamaño calculado no puede evaluarse todavía: se oculta.
+            let Some(t) = e.tamano else { return false };
+            if self.tam_min.is_some_and(|m| t < m) || self.tam_max.is_some_and(|m| t > m) {
+                return false;
+            }
+        }
+        if self.desde.is_some_and(|d| e.modificado < d) || self.hasta.is_some_and(|h| e.modificado > h) {
+            return false;
+        }
+        texto_min.is_empty() || e.clave.contains(texto_min)
+    }
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum Origen {
+    Carpeta { ruta: String },
+    Busqueda { canal: String },
+}
+
+#[derive(Deserialize, Debug)]
+pub struct Consulta {
+    pub origen: Origen,
+    #[serde(default)]
+    pub orden: Orden,
+    #[serde(default = "verdadero")]
+    pub asc: bool,
+    #[serde(default)]
+    pub ocultos: bool,
+    #[serde(default)]
+    pub filtro: Filtro,
+    /// Volver a leer el disco en lugar de usar la caché.
+    #[serde(default)]
+    pub forzar: bool,
+}
+
+fn verdadero() -> bool {
+    true
+}
+
+#[derive(Serialize)]
+pub struct Listado {
+    pub entradas: Vec<Entrada>,
+    /// Elementos en el origen antes de aplicar filtros (sin contar ocultos si no se muestran).
+    pub total: usize,
+}
+
+const MAX_CACHE: usize = 48;
+static CACHE: LazyLock<Mutex<HashMap<PathBuf, Arc<Vec<Entrada>>>>> = LazyLock::new(Default::default);
+static BUSQUEDAS: LazyLock<Mutex<HashMap<String, Arc<Vec<Entrada>>>>> = LazyLock::new(Default::default);
+
+pub fn leer_dir(ruta: &str) -> io::Result<Vec<Entrada>> {
+    let lectura: Vec<_> = fs::read_dir(ruta)?.filter_map(|e| e.ok()).collect();
+    // En Windows DirEntry::metadata no hace una llamada extra; en paralelo para carpetas enormes.
+    Ok(lectura
+        .par_iter()
+        .filter_map(|d| {
+            let p = d.path();
+            let meta = match d.metadata() {
+                Ok(m) if m.file_type().is_symlink() => fs::metadata(&p).unwrap_or(m),
+                Ok(m) => m,
+                Err(_) => return None,
+            };
+            Some(entrada_con_meta(&p, &meta))
+        })
+        .collect())
+}
+
+fn base_carpeta(ruta: &str, forzar: bool) -> io::Result<Arc<Vec<Entrada>>> {
+    let clave = PathBuf::from(ruta);
+    if !forzar {
+        if let Some(v) = CACHE.lock().unwrap().get(&clave) {
+            return Ok(v.clone());
+        }
+    }
+    let v = Arc::new(leer_dir(ruta)?);
+    let mut c = CACHE.lock().unwrap();
+    if c.len() >= MAX_CACHE {
+        c.clear();
+    }
+    c.insert(clave, v.clone());
+    Ok(v)
+}
+
+pub fn guardar_busqueda(canal: &str, v: Vec<Entrada>) {
+    BUSQUEDAS.lock().unwrap().insert(canal.to_string(), Arc::new(v));
+}
+
+pub fn olvidar_busqueda(canal: &str) {
+    BUSQUEDAS.lock().unwrap().remove(canal);
+}
+
+/// Quita de la caché las carpetas afectadas por una operación.
+pub fn invalidar(rutas: &[PathBuf]) {
+    let mut c = CACHE.lock().unwrap();
+    for r in rutas {
+        c.remove(r);
+    }
+}
+
+pub fn ordenar(v: &mut [Entrada], orden: Orden, asc: bool) {
+    let cmp = |a: &Entrada, b: &Entrada| {
+        // Las carpetas siempre van primero, como en el Explorador de Windows.
+        b.es_dir.cmp(&a.es_dir).then_with(|| {
+            let o = match orden {
+                Orden::Nombre => std::cmp::Ordering::Equal,
+                Orden::Modificado => a.modificado.cmp(&b.modificado),
+                Orden::Tamano => a.tamano.cmp(&b.tamano),
+                Orden::Tipo => a.tipo.cmp(&b.tipo).then_with(|| a.extension.cmp(&b.extension)),
+            }
+            .then_with(|| cmp_natural(&a.clave, &b.clave));
+            if asc { o } else { o.reverse() }
+        })
+    };
+    if v.len() > 4096 {
+        v.par_sort_unstable_by(cmp);
+    } else {
+        v.sort_unstable_by(cmp);
+    }
+}
+
+pub fn consultar(q: &Consulta) -> io::Result<Listado> {
+    let base = match &q.origen {
+        Origen::Carpeta { ruta } => base_carpeta(ruta, q.forzar)?,
+        Origen::Busqueda { canal } => BUSQUEDAS.lock().unwrap().get(canal).cloned().unwrap_or_default(),
+    };
+    let texto = q.filtro.texto.to_lowercase();
+    let filtrar = q.filtro.activo();
+    let mut total = 0;
+    let mut v: Vec<Entrada> = base
+        .iter()
+        .filter(|e| q.ocultos || !e.oculto)
+        .inspect(|_| total += 1)
+        .map(|e| {
+            let mut e = e.clone();
+            if e.es_dir {
+                e.tamano = tamanos::en_cache(&e.ruta);
+            }
+            e
+        })
+        .filter(|e| !filtrar || q.filtro.acepta(e, &texto))
+        .collect();
+    ordenar(&mut v, q.orden, q.asc);
+    Ok(Listado { entradas: v, total })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modelo::entrada_desde;
+
+    #[test]
+    fn orden_natural_y_carpetas_primero() {
+        let d = std::env::temp_dir().join(format!("hialo_orden_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("zeta")).unwrap();
+        for n in ["img10.png", "img2.png", "a.txt"] {
+            fs::write(d.join(n), "x").unwrap();
+        }
+        let q = Consulta { origen: Origen::Carpeta { ruta: d.to_string_lossy().into() }, orden: Orden::Nombre, asc: true, ocultos: true, filtro: Filtro::default(), forzar: true };
+        let n: Vec<_> = consultar(&q).unwrap().entradas.into_iter().map(|e| e.nombre).collect();
+        assert_eq!(n, ["zeta", "a.txt", "img2.png", "img10.png"]);
+    }
+
+    #[test]
+    fn filtros_por_tipo_tamano_y_texto() {
+        let d = std::env::temp_dir().join(format!("hialo_filtro_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("grande.png"), vec![0u8; 5000]).unwrap();
+        fs::write(d.join("chica.png"), "x").unwrap();
+        fs::write(d.join("nota.txt"), "x").unwrap();
+        let v = leer_dir(d.to_str().unwrap()).unwrap();
+        let f = Filtro { tipos: vec![Tipo::Imagen], tam_min: Some(1000), ..Default::default() };
+        let r: Vec<_> = v.iter().filter(|e| f.acepta(e, "")).map(|e| e.nombre.as_str()).collect();
+        assert_eq!(r, ["grande.png"]);
+        let f = Filtro { texto: "NOTA".into(), ..Default::default() };
+        assert_eq!(v.iter().filter(|e| f.acepta(e, "nota")).count(), 1);
+        assert!(entrada_desde(&d.join("nota.txt")).unwrap().tipo == Tipo::Documento);
+    }
+}

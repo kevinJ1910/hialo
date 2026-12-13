@@ -1,8 +1,12 @@
 [package]
 name = "hialo"
-version = "0.1.0"
-description = "Explorador de archivos moderno con efecto liquid glass"
+version = "0.2.0"
+description = "Hialo, explorador de archivos rápido para Windows"
 edition = "2021"
+
+[lib]
+name = "hialo"
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -11,11 +15,11 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-walkdir = "2"
 trash = "5"
 sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
 dirs = "5"
 open = "5"
-
-[target.'cfg(windows)'.dependencies]
-window-vibrancy = "0.5"
+rayon = "1"
+jwalk = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
+percent-encoding = "2"

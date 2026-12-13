@@ -1,28 +1,88 @@
+mod busqueda;
 mod fs_ops;
+mod listado;
+mod miniaturas;
+mod modelo;
+mod tamanos;
 
-use fs_ops::{Acceso, Entrada, Unidad};
-#[cfg(windows)]
-use tauri::Manager;
+use fs_ops::{Acceso, Unidad};
+use listado::{Consulta, Listado};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 type Res<T> = Result<T, String>;
 
-fn e<T>(r: std::io::Result<T>) -> Res<T> {
-    r.map_err(|x| x.to_string())
+/// Ejecuta trabajo de disco fuera del hilo principal para no congelar la ventana.
+async fn bloqueante<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+fn texto(e: impl ToString) -> String {
+    e.to_string()
+}
+
+/// Carpetas cuyo contenido o tamaño cambia al operar con `rutas` (y su destino).
+fn invalidar(rutas: &[String], destino: Option<&str>) {
+    let mut dirs: Vec<PathBuf> = rutas.iter().filter_map(|r| Path::new(r).parent().map(Path::to_path_buf)).collect();
+    dirs.extend(rutas.iter().map(PathBuf::from));
+    if let Some(d) = destino {
+        dirs.push(PathBuf::from(d));
+    }
+    for d in &dirs {
+        tamanos::invalidar(d);
+    }
+    listado::invalidar(&dirs);
 }
 
 #[tauri::command]
-fn listar_dir(ruta: String) -> Res<Vec<Entrada>> {
-    e(fs_ops::listar(&ruta))
+async fn consultar(consulta: Consulta) -> Res<Listado> {
+    bloqueante(move || listado::consultar(&consulta).map_err(texto)).await
+}
+
+#[derive(Serialize, Clone)]
+struct TamanoCarpeta {
+    canal: String,
+    ruta: String,
+    tamano: u64,
 }
 
 #[tauri::command]
-fn buscar(ruta: String, consulta: String) -> Vec<Entrada> {
-    fs_ops::buscar(&ruta, &consulta, 500)
+fn calcular_tamanos(ventana: tauri::WebviewWindow, canal: String, rutas: Vec<String>) {
+    let (app, etiqueta, c) = (ventana.app_handle().clone(), ventana.label().to_string(), canal.clone());
+    tamanos::solicitar(canal, rutas, move |ruta, tamano| {
+        let _ = app.emit_to(&etiqueta, "tamano-carpeta", TamanoCarpeta { canal: c.clone(), ruta, tamano });
+    });
 }
 
 #[tauri::command]
-fn unidades() -> Vec<Unidad> {
-    fs_ops::unidades()
+fn cancelar_tamanos(canal: String) {
+    tamanos::cancelar(&canal);
+}
+
+#[derive(Serialize, Clone)]
+struct ProgresoBusqueda {
+    canal: String,
+    encontrados: usize,
+    fin: bool,
+}
+
+#[tauri::command]
+fn buscar(ventana: tauri::WebviewWindow, canal: String, ruta: String, texto: String) {
+    let (app, etiqueta, c) = (ventana.app_handle().clone(), ventana.label().to_string(), canal.clone());
+    busqueda::iniciar(canal, ruta, texto, move |encontrados, fin| {
+        let _ = app.emit_to(&etiqueta, "busqueda", ProgresoBusqueda { canal: c.clone(), encontrados, fin });
+    });
+}
+
+#[tauri::command]
+fn cancelar_busqueda(canal: String) {
+    busqueda::cancelar(&canal);
+}
+
+#[tauri::command]
+async fn unidades() -> Vec<Unidad> {
+    tauri::async_runtime::spawn_blocking(fs_ops::unidades).await.unwrap_or_default()
 }
 
 #[tauri::command]
@@ -31,81 +91,120 @@ fn accesos_rapidos() -> Vec<Acceso> {
 }
 
 #[tauri::command]
+fn info(ruta: String) -> Option<modelo::Entrada> {
+    modelo::entrada_desde(Path::new(&ruta))
+}
+
+#[tauri::command]
 fn carpeta_padre(ruta: String) -> Option<String> {
-    std::path::Path::new(&ruta).parent().map(|p| p.to_string_lossy().into_owned())
+    Path::new(&ruta).parent().map(|p| p.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
 fn abrir(ruta: String) -> Res<()> {
-    open::that(ruta).map_err(|x| x.to_string())
+    open::that_detached(ruta).map_err(texto)
 }
 
 #[tauri::command]
-fn copiar(origenes: Vec<String>, destino: String) -> Res<()> {
-    e(fs_ops::copiar(&origenes, &destino))
+async fn copiar(origenes: Vec<String>, destino: String) -> Res<()> {
+    bloqueante(move || {
+        let r = fs_ops::copiar(&origenes, &destino).map_err(texto);
+        invalidar(&[], Some(&destino));
+        r
+    })
+    .await
 }
 
 #[tauri::command]
-fn mover(origenes: Vec<String>, destino: String) -> Res<()> {
-    e(fs_ops::mover(&origenes, &destino))
+async fn mover(origenes: Vec<String>, destino: String) -> Res<()> {
+    bloqueante(move || {
+        let r = fs_ops::mover(&origenes, &destino).map_err(texto);
+        invalidar(&origenes, Some(&destino));
+        r
+    })
+    .await
 }
 
 #[tauri::command]
-fn renombrar(ruta: String, nuevo: String) -> Res<String> {
-    e(fs_ops::renombrar(&ruta, &nuevo))
+async fn renombrar(ruta: String, nuevo: String) -> Res<String> {
+    bloqueante(move || {
+        let r = fs_ops::renombrar(&ruta, &nuevo).map_err(texto);
+        invalidar(&[ruta], None);
+        r
+    })
+    .await
 }
 
 #[tauri::command]
-fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
-    e(fs_ops::crear_carpeta(&dir, &nombre))
+async fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
+    bloqueante(move || {
+        let r = fs_ops::crear_carpeta(&dir, &nombre).map_err(texto);
+        invalidar(&[], Some(&dir));
+        r
+    })
+    .await
 }
 
 #[tauri::command]
-fn leer_texto(ruta: String) -> Res<String> {
-    e(fs_ops::leer_texto(&ruta, 64 * 1024))
+async fn eliminar(rutas: Vec<String>) -> Res<()> {
+    bloqueante(move || {
+        let r = fs_ops::a_papelera(&rutas);
+        invalidar(&rutas, None);
+        r
+    })
+    .await
 }
 
 #[tauri::command]
-fn eliminar(rutas: Vec<String>) -> Res<()> {
-    fs_ops::a_papelera(&rutas)
+async fn leer_texto(ruta: String) -> Res<String> {
+    bloqueante(move || fs_ops::leer_texto(&ruta, 64 * 1024).map_err(texto)).await
 }
 
-/// Aplica el material translúcido de la ventana. Solo tiene efecto en Windows 10/11.
+/// Abre una ventana nueva de Hialo en la ruta indicada (p. ej. al sacar una pestaña).
 #[tauri::command]
-#[allow(unused_variables)]
-fn aplicar_efecto(ventana: tauri::WebviewWindow, efecto: String) -> Res<bool> {
-    #[cfg(windows)]
-    {
-        use window_vibrancy::*;
-        let _ = clear_mica(&ventana);
-        let _ = clear_acrylic(&ventana);
-        let _ = clear_tabbed(&ventana);
-        let r = match efecto.as_str() {
-            "mica" => apply_mica(&ventana, Some(true)),
-            "tabbed" => apply_tabbed(&ventana, Some(true)),
-            "acrylic" => apply_acrylic(&ventana, Some((18, 18, 24, 90))),
-            _ => Ok(()),
-        };
-        return r.map(|_| true).map_err(|x| x.to_string());
-    }
-    #[cfg(not(windows))]
-    Ok(false)
+fn nueva_ventana(app: AppHandle, ruta: String) -> Res<()> {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let etiqueta = format!("hialo-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let ruta_url: String = percent_encoding::utf8_percent_encode(&ruta, percent_encoding::NON_ALPHANUMERIC).to_string();
+    WebviewWindowBuilder::new(&app, etiqueta, WebviewUrl::App(format!("index.html?ruta={ruta_url}").into()))
+        .title("Hialo")
+        .inner_size(1100.0, 700.0)
+        .min_inner_size(640.0, 420.0)
+        .decorations(false)
+        .shadow(true)
+        .background_color(tauri::window::Color(22, 23, 29, 255))
+        .build()
+        .map(|_| ())
+        .map_err(texto)
 }
 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            #[cfg(windows)]
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = window_vibrancy::apply_mica(&w, Some(true));
+            if let Ok(dir) = app.path().app_cache_dir() {
+                miniaturas::configurar(dir.join("miniaturas"));
             }
-            let _ = app;
             Ok(())
         })
+        .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {
+            let ruta = percent_encoding::percent_decode_str(peticion.uri().path().trim_start_matches('/')).decode_utf8_lossy().into_owned();
+            // Las miniaturas se generan en el pool de rayon, sin tocar el hilo de la interfaz.
+            rayon::spawn(move || {
+                let r = match miniaturas::obtener(Path::new(&ruta)) {
+                    Ok((bytes, mime)) => tauri::http::Response::builder()
+                        .header("Content-Type", mime)
+                        .header("Cache-Control", "max-age=31536000")
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(bytes),
+                    Err(e) => tauri::http::Response::builder().status(404).body(e.into_bytes()),
+                };
+                respuesta.respond(r.unwrap());
+            });
+        })
         .invoke_handler(tauri::generate_handler![
-            listar_dir, buscar, unidades, accesos_rapidos, carpeta_padre, abrir,
-            copiar, mover, renombrar, crear_carpeta, eliminar, leer_texto, aplicar_efecto
+            consultar, calcular_tamanos, cancelar_tamanos, buscar, cancelar_busqueda, unidades, accesos_rapidos, info,
+            carpeta_padre, abrir, copiar, mover, renombrar, crear_carpeta, eliminar, leer_texto, nueva_ventana
         ])
         .run(tauri::generate_context!())
-        .expect("error al iniciar la aplicación");
+        .expect("error al iniciar Hialo");
 }
