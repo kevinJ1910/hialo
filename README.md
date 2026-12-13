@@ -10,6 +10,9 @@
 - Vista de lista y de cuadrícula, orden por nombre/fecha/tamaño, mostrar ocultos.
 - Abrir, copiar, cortar, pegar, renombrar (`F2`), nueva carpeta y eliminar (a la **papelera**).
 - Búsqueda recursiva por nombre (`Ctrl+F`).
+- **Pestañas** en la barra de título: `Ctrl+T` nueva, `Ctrl+W` cerrar, `Ctrl+Tab` siguiente, `Ctrl+1…9`, clic central en una carpeta para abrirla en otra pestaña. Se restauran al reabrir.
+- **Arrastrar y soltar** archivos sobre carpetas, la barra lateral, la ruta o una pestaña (mantener el cursor encima la activa). Mueve por defecto; con `Ctrl` copia.
+- **Vista previa**: miniaturas de imágenes en la cuadrícula, panel lateral (`Alt+P`) con imagen, dimensiones o el inicio de archivos de texto, y vista rápida a pantalla completa con `Espacio` (`←`/`→` para pasar imágenes).
 - Selección múltiple (`Ctrl`/`Shift`/`Ctrl+A`) y menú contextual.
 - Ajustes: tema oscuro/claro/auto, color de acento (paleta o personalizado), fondos, desenfoque, opacidad, redondeo, densidad, animaciones y burbujas. Se guardan automáticamente.
 
@@ -36,5 +39,7 @@ El workflow `Compilar para Windows` también genera el instalador como artefacto
 ```bash
 cargo test
 ```
+
+> Arrastrar archivos desde otras aplicaciones hacia Hialo todavía no está soportado (el arrastre nativo de Tauri se desactivó para permitir el arrastre interno en WebView2).
 
 > Nota: se desarrolló y probó en Linux (pruebas del núcleo y vista previa de la interfaz). Mica/Acrylic y la papelera de Windows no se han podido probar allí.
