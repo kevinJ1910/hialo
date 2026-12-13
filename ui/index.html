@@ -11,6 +11,7 @@
 <div class="ventana">
   <header class="titulo" data-tauri-drag-region>
     <div class="marca" data-tauri-drag-region><span class="logo"></span>Hialo</div>
+    <div class="pestanas" id="pestanas" data-tauri-drag-region></div>
     <div class="controles">
       <button id="btn-min" title="Minimizar">&#8211;</button>
       <button id="btn-max" title="Maximizar">&#9633;</button>
@@ -25,7 +26,8 @@
     <div id="ruta" class="ruta glass-in" title="Clic para editar la ruta"></div>
     <input id="ruta-input" class="ruta glass-in oculto" spellcheck="false">
     <input id="buscar" class="buscar glass-in" placeholder="Buscar en esta carpeta…" spellcheck="false">
-    <button id="btn-vista" class="icono" title="Cambiar vista (Ctrl+L)">▦</button>
+    <button id="btn-vista" class="icono" title="Cambiar vista">▦</button>
+    <button id="btn-previa" class="icono" title="Panel de vista previa (Alt+P)">◧</button>
     <button id="btn-ajustes" class="icono" title="Ajustes">⚙</button>
   </div>
 
@@ -50,6 +52,10 @@
       <div id="cabecera" class="cabecera-lista"><span data-k="nombre">Nombre</span><span data-k="modificado">Modificado</span><span data-k="tamano">Tamaño</span></div>
       <div id="archivos" class="archivos lista"></div>
     </main>
+
+    <aside id="previa" class="previa glass cerrado">
+      <div id="previa-cont" class="previa-cont"></div>
+    </aside>
 
     <aside id="ajustes" class="ajustes glass cerrado">
       <h3>Personalización</h3>
@@ -86,6 +92,12 @@
   <footer class="estado"><span id="estado-n"></span><span id="estado-sel"></span></footer>
 </div>
 <div id="menu" class="menu glass oculto"></div>
+<div id="rapida" class="rapida oculto">
+  <button class="rapida-nav" id="rapida-ant" title="Anterior (←)">‹</button>
+  <figure><img id="rapida-img" alt=""><figcaption id="rapida-pie"></figcaption></figure>
+  <button class="rapida-nav" id="rapida-sig" title="Siguiente (→)">›</button>
+</div>
+<div id="fantasma" class="fantasma"></div>
 <div id="aviso" class="aviso oculto"></div>
 <script src="app.js"></script>
 </body>
