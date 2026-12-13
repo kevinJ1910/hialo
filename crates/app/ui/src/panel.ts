@@ -139,6 +139,7 @@ export class Panel {
   }
 
   destruir(): void {
+    void api.vigilar(this.idVigilancia, null);
     for (const t of this.pestanas) {
       void api.cancelarTamanos(t.id);
       if (t.busqueda) void api.cancelarBusqueda(t.id);
@@ -224,6 +225,8 @@ export class Panel {
   // ---------------------------------------------------------------- consulta al núcleo
   /** El listado mostrado es un adelanto de una carpeta grande. */
   private parcial = false;
+  /** Canal con el que Rust vigila la carpeta que muestra este panel. */
+  private readonly idVigilancia = nuevoId('vig');
 
   async consultar({ forzar = false, animar = false, scroll }: { forzar?: boolean; animar?: boolean; scroll?: number } = {}): Promise<void> {
     const t = this.tab;
@@ -242,6 +245,7 @@ export class Panel {
       },
     );
     if (!vigente()) return;
+    void api.vigilar(this.idVigilancia, t.busqueda ? null : t.ruta);
     // Tras un adelanto no se anima ni se mueve el scroll otra vez: el usuario ya está viendo la lista.
     this.mostrar(l, animar && !adelantado, adelantado ? undefined : scroll);
   }

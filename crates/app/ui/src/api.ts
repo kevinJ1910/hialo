@@ -41,9 +41,11 @@ export const api = {
   cancelarTarea: (id: number) => llamar<void>('cancelar_tarea', { id }),
   leerTexto: (ruta: string) => llamar<string>('leer_texto', { ruta }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
+  /** Pide a Rust que avise (evento `disco`) cuando cambie la carpeta que muestra un panel. */
+  vigilar: (canal: string, ruta: string | null) => llamar<void>('vigilar', { canal, ruta }),
 };
 
-type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea };
+type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[] };
 
 export function escuchar<K extends keyof Eventos>(evento: K, fn: (d: Eventos[K]) => void): void {
   if (nativo) void listen<Eventos[K]>(evento, (e) => fn(e.payload));

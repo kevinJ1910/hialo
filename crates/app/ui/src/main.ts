@@ -62,6 +62,8 @@ function enlazarBus(): void {
     if (a.previa && !previo.previa) void pintarPrevia();
     previo = { ...a };
   });
+  // Cambios hechos fuera de Hialo (otra app, el Explorador…) en carpetas abiertas.
+  escuchar('disco', (carpetas) => bus.emit('cambios', carpetas));
   escuchar('tamano-carpeta', (d) => paneles().forEach((p) => p.tamanoCalculado(d.canal, d.ruta, d.tamano)));
   escuchar('busqueda', (d) => paneles().forEach((p) => p.progresoBusqueda(d.canal, d.encontrados, d.fin)));
 }

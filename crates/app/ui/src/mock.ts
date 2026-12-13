@@ -209,7 +209,7 @@ class Simulacion {
       case 'carpeta_padre': { const p = partes(a.ruta); return p.length ? 'C:\\' + p.slice(0, -1).join(S) : null; }
       case 'info': { const n = nodo(a.ruta); return n ? entrada(a.ruta, partes(a.ruta).pop() ?? 'C:', n, this.tamanos) : null; }
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
-      case 'abrir': case 'nueva_ventana': return;
+      case 'abrir': case 'nueva_ventana': case 'vigilar': return;
       case 'copiar': case 'mover': {
         const origenes = a.origenes as string[];
         const padres = origenes.map((r) => 'C:\\' + partes(r).slice(0, -1).join(S));

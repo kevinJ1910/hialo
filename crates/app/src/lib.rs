@@ -12,6 +12,7 @@ use hialo_core::historial::{Accion, Resumen};
 use hialo_core::listado::{self, Consulta, Listado};
 use hialo_core::{modelo, operaciones, tamanos};
 use hialo_indexer::busqueda;
+use hialo_indexer::vigilancia::Vigilante;
 use hialo_platform::{Acceso, Nativo, Sistema, Unidad};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -207,6 +208,14 @@ async fn rehacer(cola: State<'_, Arc<Cola>>) -> Res<Deshecho> {
     bloqueante(move || cola.rehacer().map(tras_historial).map_err(texto)).await
 }
 
+/// El panel `canal` muestra `ruta` (o ya nada): vigilarla para refrescar si cambia fuera de Hialo.
+#[tauri::command]
+fn vigilar(vigilante: State<'_, Option<Vigilante>>, canal: String, ruta: Option<String>) {
+    if let Some(v) = vigilante.inner() {
+        v.mostrar(&canal, ruta.as_deref().map(Path::new));
+    }
+}
+
 #[tauri::command]
 fn historial(cola: State<'_, Arc<Cola>>) -> Resumen {
     cola.resumen()
@@ -316,6 +325,16 @@ pub fn run() {
                 }),
             );
             app.manage(cola);
+            let manejador = app.handle().clone();
+            let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
+                let textos: Vec<String> = carpetas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
+                invalidar(&textos, None);
+                let _ = manejador.emit("disco", textos);
+            }));
+            if let Err(e) = &vigilante {
+                tracing::warn!(error = %e, "sin vigilancia de cambios en disco");
+            }
+            app.manage(vigilante.ok());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {
@@ -366,7 +385,8 @@ pub fn run() {
             pausar_tarea,
             reanudar_tarea,
             cancelar_tarea,
-            limpiar_tareas
+            limpiar_tareas,
+            vigilar
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultado {

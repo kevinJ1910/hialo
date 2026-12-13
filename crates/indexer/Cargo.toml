@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 hialo-core.workspace = true
 jwalk.workspace = true
+notify.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
 
