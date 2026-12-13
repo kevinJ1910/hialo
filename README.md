@@ -1,45 +1,59 @@
+<p align="center"><img src="recursos/icono.png" width="112" alt="Icono de Hialo"></p>
+
 # Hialo
 
-**Hialo** (del griego *hyalos*, vidrio) es un explorador de archivos para Windows hecho en **Rust** con **Tauri 2**: núcleo nativo rápido y una interfaz con estilo *liquid glass* (cristal translúcido, esquinas redondeadas, burbujas animadas) y mucha personalización.
+**Hialo** (del griego *hyalos*, vidrio) es un explorador de archivos para Windows hecho en **Rust** con **Tauri 2** y una interfaz en **TypeScript**. Está pensado para ser rápido con carpetas enormes y muy personalizable.
 
 ## Características
 
-- Ventana translúcida con **Mica / Acrylic / Tabbed** de Windows 11 (crate `window-vibrancy`) y cristal CSS con desenfoque.
-- Barra lateral con accesos rápidos y unidades (con barra de uso).
-- Navegación con atrás/adelante/subir, ruta clicable (breadcrumbs) y ruta editable (`Ctrl+L`).
-- Vista de lista y de cuadrícula, orden por nombre/fecha/tamaño, mostrar ocultos.
-- Abrir, copiar, cortar, pegar, renombrar (`F2`), nueva carpeta y eliminar (a la **papelera**).
-- Búsqueda recursiva por nombre (`Ctrl+F`).
-- **Pestañas** en la barra de título: `Ctrl+T` nueva, `Ctrl+W` cerrar, `Ctrl+Tab` siguiente, `Ctrl+1…9`, clic central en una carpeta para abrirla en otra pestaña. Se restauran al reabrir.
-- **Arrastrar y soltar** archivos sobre carpetas, la barra lateral, la ruta o una pestaña (mantener el cursor encima la activa). Mueve por defecto; con `Ctrl` copia.
-- **Vista previa**: miniaturas de imágenes en la cuadrícula, panel lateral (`Alt+P`) con imagen, dimensiones o el inicio de archivos de texto, y vista rápida a pantalla completa con `Espacio` (`←`/`→` para pasar imágenes).
-- Selección múltiple (`Ctrl`/`Shift`/`Ctrl+A`) y menú contextual.
-- Ajustes: tema oscuro/claro/auto, color de acento (paleta o personalizado), fondos, desenfoque, opacidad, redondeo, densidad, animaciones y burbujas. Se guardan automáticamente.
+- **Pestañas y vista dividida**: arrastra una pestaña al borde de un panel para dividir la vista (izquierda, derecha, arriba o abajo), a otra tira de pestañas para moverla, o fuera de la ventana para abrirla en una ventana nueva. Los separadores se redimensionan arrastrando (doble clic para centrar). La disposición se restaura al reabrir.
+- **Tamaño de archivos y carpetas**: el tamaño de cada carpeta se calcula en segundo plano, en paralelo y con caché, sin bloquear la interfaz.
+- **Filtros**: por tipo, tamaño, fecha de modificación y nombre, y orden por nombre, fecha, tamaño o tipo.
+- **Carpetas fijadas** en el lateral: arrástralas a la sección *Fijados* o usa «Fijar en el lateral»; se reordenan arrastrando.
+- **Arrastrar y soltar**: entre carpetas, paneles, el lateral, la ruta o las pestañas (Ctrl para copiar), y **desde otras aplicaciones** hacia Hialo (como el Explorador: en la misma unidad mueve, entre unidades copia).
+- **Búsqueda recursiva** en segundo plano, cancelable, con resultados que se pueden ordenar y filtrar.
+- **Vista previa** (Alt+P) con imagen, dimensiones o texto, **vista rápida** con Espacio y **miniaturas** generadas por Rust.
+- **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
+
+## Rendimiento
+
+- El listado, el orden (natural, en paralelo con Rayon en carpetas grandes), los filtros y la búsqueda (jwalk) se hacen en Rust; la interfaz solo pinta.
+- La lista está **virtualizada**: solo existen en pantalla las filas visibles, así 100 000 archivos se desplazan con fluidez.
+- Las operaciones de disco van fuera del hilo principal; las miniaturas se generan en paralelo y se guardan en caché en disco.
+- Compilación de release con LTO, `codegen-units = 1` y `panic = "abort"`.
+
+## Atajos
+
+| Atajo | Acción |
+| --- | --- |
+| Ctrl+T / Ctrl+W / Ctrl+Tab | Nueva pestaña / cerrar / siguiente |
+| Ctrl+\\ / Ctrl+Shift+\\ | Dividir a la derecha / abajo |
+| Ctrl+N | Ventana nueva |
+| Ctrl+L / Ctrl+F | Escribir ruta / buscar |
+| Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir |
+| F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
+| Espacio / Alt+P | Vista rápida / panel de vista previa |
+| F5 | Actualizar |
+
+## Desarrollo
+
+Requisitos en Windows: [Rust](https://rustup.rs), [Node.js 20+](https://nodejs.org), WebView2 (incluido en Windows 11) y Visual Studio Build Tools con C++.
+
+```powershell
+npm install
+npm run tauri dev      # desarrollo con recarga en caliente
+npm run tauri build    # instalador en target\release\bundle
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+La interfaz también se puede abrir en un navegador con `npm run dev`: usa un sistema de archivos simulado (`src/mock.ts`).
 
 ## Estructura
 
-- `src-tauri/src/fs_ops.rs`: núcleo en Rust (listado, copia, mover, renombrar, búsqueda, papelera) con pruebas.
-- `src-tauri/src/lib.rs`: comandos de Tauri y efecto de ventana.
-- `ui/`: interfaz (HTML/CSS/JS sin dependencias ni paso de build).
+- `src-tauri/src/`: núcleo en Rust (`listado`, `tamanos`, `busqueda`, `miniaturas`, `fs_ops`).
+- `src/`: interfaz en TypeScript (`panel`, `disposicion`, `arrastre`, `lista`, `filtros`, `lateral`, `previa`, `ajustes`).
+- `recursos/icono.svg`: icono original de Hialo.
 
-## Ejecutar en Windows
+## Versiones
 
-Requisitos: [Rust](https://rustup.rs), WebView2 (incluido en Windows 11) y Visual Studio Build Tools (C++).
-
-```powershell
-cargo install tauri-cli --version "^2"
-cargo tauri dev        # desarrollo
-cargo tauri build      # instalador en target\release\bundle
-```
-
-El workflow `Compilar para Windows` también genera el instalador como artefacto en cada push.
-
-## Pruebas
-
-```bash
-cargo test
-```
-
-> Arrastrar archivos desde otras aplicaciones hacia Hialo todavía no está soportado (el arrastre nativo de Tauri se desactivó para permitir el arrastre interno en WebView2).
-
-> Nota: se desarrolló y probó en Linux (pruebas del núcleo y vista previa de la interfaz). Mica/Acrylic y la papelera de Windows no se han podido probar allí.
+Cada etiqueta `vX.Y.Z` publica automáticamente una [Release](../../releases) con el instalador para Windows.
