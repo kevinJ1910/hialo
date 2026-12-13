@@ -179,6 +179,17 @@ class Simulacion {
   }
 
   usoRaiz = '';
+  // Organización simulada (en memoria).
+  marcasSim = new Map<number, { id: number; nombre: string; color: string; clase: string; rutas: Set<string> }>();
+  sigMarca = 1;
+  espaciosSim = new Map<string, { nombre: string; datos: string; actualizado: number }>();
+  reglasSim = new Map<string, unknown>();
+
+  private mapaMarcas(filtro: (r: string) => boolean): Record<string, number[]> {
+    const m: Record<string, number[]> = {};
+    for (const x of this.marcasSim.values()) for (const r of x.rutas) if (filtro(r)) (m[r] ??= []).push(x.id);
+    return m;
+  }
 
   async invocar(cmd: string, a: Record<string, any>): Promise<unknown> {
     await new Promise((r) => setTimeout(r, 15));
@@ -191,6 +202,8 @@ class Simulacion {
           if (!n?.dir) throw `No se encontró la carpeta «${c.origen.ruta}»`;
           const ruta = c.origen.ruta;
           base = [...n.hijos!].map(([k, h]) => entrada(unir(ruta, k), k, h, this.tamanos));
+        } else if (c.origen.tipo === 'rutas') {
+          base = c.origen.rutas.flatMap((r) => { const n = nodo(r); return n ? [entrada(r, partes(r).pop() ?? r, n, this.tamanos)] : []; });
         } else base = (this.busquedas.get(c.origen.canal) ?? []).map((e) => (e.es_dir ? { ...e, tamano: this.tamanos.get(e.ruta) ?? null } : e));
         const vis = base.filter((e) => c.ocultos || !e.oculto);
         return { entradas: ordenar(filtrar(vis, c), c), total: vis.length, parcial: false } satisfies Listado;
@@ -254,6 +267,59 @@ class Simulacion {
       }
       case 'vista_uso': { const n = nodo(a.ruta); if (!n) throw new Error('La carpeta no está en el análisis'); return vistaUso(a.ruta, partes(a.ruta).pop() ?? 'C:', n, 2); }
       case 'quitar_de_uso': case 'cancelar_uso': return;
+      case 'marcas': return [...this.marcasSim.values()].map(({ rutas, ...m }) => ({ ...m, cuenta: rutas.size })).sort((x, y) => x.clase.localeCompare(y.clase) || x.nombre.localeCompare(y.nombre));
+      case 'crear_marca': {
+        if ([...this.marcasSim.values()].some((m) => m.nombre === a.nombre && m.clase === a.clase)) throw 'Ya existe un elemento con ese nombre';
+        const id = this.sigMarca++;
+        this.marcasSim.set(id, { id, nombre: a.nombre, color: a.color, clase: a.clase, rutas: new Set() });
+        return id;
+      }
+      case 'editar_marca': { const m = this.marcasSim.get(a.id); if (m) Object.assign(m, { nombre: a.nombre, color: a.color }); return; }
+      case 'borrar_marca': this.marcasSim.delete(a.id); return;
+      case 'marcar': { const m = this.marcasSim.get(a.marca); for (const r of a.rutas) a.poner ? m?.rutas.add(r) : m?.rutas.delete(r); return; }
+      case 'rutas_marca': return [...(this.marcasSim.get(a.marca)?.rutas ?? [])];
+      case 'marcas_en': return this.mapaMarcas((r) => r.slice(0, r.lastIndexOf(S)) === a.carpeta);
+      case 'marcas_de': { const set = new Set(a.rutas); return this.mapaMarcas((r) => set.has(r)); }
+      case 'espacios': return [...this.espaciosSim.values()].sort((x, y) => y.actualizado - x.actualizado);
+      case 'guardar_espacio': this.espaciosSim.set(a.nombre, { nombre: a.nombre, datos: a.datos, actualizado: Date.now() }); return;
+      case 'borrar_espacio': this.espaciosSim.delete(a.nombre); return;
+      case 'reglas': return [...this.reglasSim.values()];
+      case 'guardar_regla': this.reglasSim.set(a.regla.id, a.regla); return;
+      case 'borrar_regla': this.reglasSim.delete(a.id); return;
+      case 'simular_regla': {
+        const n = nodo(a.regla.carpeta);
+        if (!n?.dir) throw `La carpeta «${a.regla.carpeta}» no existe`;
+        const exts: string[] = a.regla.condiciones.flatMap((c: { tipo: string; lista?: string[] }) => (c.tipo === 'extension' ? c.lista ?? [] : []));
+        return [...n.hijos!].filter(([k, h]) => !h.dir && (!exts.length || exts.includes(k.split('.').pop()!.toLowerCase())))
+          .map(([k, h]) => ({ ruta: unir(a.regla.carpeta, k), nombre: k, tamano: h.tamano, destino: a.regla.accion.destino ? unir(a.regla.accion.destino, k) : null, omitido: null }));
+      }
+      case 'aplicar_regla': return 0;
+      case 'buscar_duplicados': {
+        for (let f = 0; f < 3; f++) { await new Promise((r) => setTimeout(r, 100)); a.avance?.({ fase: f, hechos: 10, total: 20 }); }
+        return [
+          { tamano: 2.2e6, hash: 'a1', copias: [{ ruta: 'C:\\Usuarios\\kevin\\Descargas\\montaña.jpg', modificado: ahora - 12 * dia }, { ruta: 'C:\\Usuarios\\kevin\\Imágenes\\montaña (1).jpg', modificado: ahora - 3 * dia }] },
+          { tamano: 1200, hash: 'b2', copias: [{ ruta: 'C:\\Usuarios\\kevin\\Descargas\\notas.txt', modificado: ahora - dia }, { ruta: 'C:\\Usuarios\\kevin\\Escritorio\\notas.txt', modificado: ahora - 5 * dia }, { ruta: 'C:\\Usuarios\\kevin\\Documentos\\notas.txt', modificado: ahora - 9 * dia }] },
+        ];
+      }
+      case 'cancelar_duplicados': return;
+      case 'eliminar_duplicados': return 1;
+      case 'proponer_renombrado': {
+        const p = a.patron;
+        return (a.rutas as string[]).map((r, i) => {
+          const actual = partes(r).pop() ?? r, k = actual.lastIndexOf('.');
+          let base = k > 0 ? actual.slice(0, k) : actual; const ext = k > 0 ? actual.slice(k + 1) : '';
+          if (p.buscar) base = base.split(p.buscar).join(p.reemplazar);
+          let nuevo = p.plantilla.replace('{nombre}', base).replace('{n}', String(p.inicio + i * p.paso).padStart(p.digitos, '0')).replace('{ext}', ext);
+          if (p.caso === 'mayusculas') nuevo = nuevo.toUpperCase(); else if (p.caso === 'minusculas') nuevo = nuevo.toLowerCase();
+          if (ext) nuevo += '.' + ext;
+          return { ruta: r, actual, nuevo, error: /[\\/:*?"<>|]/.test(nuevo) ? 'Nombre no válido' : null };
+        });
+      }
+      case 'aplicar_renombrado': {
+        const props = (await this.invocar('proponer_renombrado', a)) as { ruta: string; nuevo: string; actual: string }[];
+        for (const x of props) { const padre = nodo(x.ruta.slice(0, x.ruta.lastIndexOf(S)))!; const n = padre.hijos!.get(x.actual)!; padre.hijos!.delete(x.actual); padre.hijos!.set(x.nuevo, n); }
+        return props.filter((x) => x.nuevo !== x.actual).length;
+      }
       case 'leer_texto': return 'Notas de ejemplo\n- Comprar café\n- Terminar Hialo ✨';
       case 'abrir': case 'nueva_ventana': case 'vigilar': return;
       case 'copiar': case 'mover': {

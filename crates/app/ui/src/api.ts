@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { Acceso, AvanceUso, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
+import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
 import * as tauri from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { simulacion } from './mock';
@@ -55,12 +55,40 @@ export const api = {
   vistaUso: (ruta: string) => llamar<VistaUso>('vista_uso', { ruta }),
   quitarDeUso: (rutas: string[]) => llamar<void>('quitar_de_uso', { rutas }),
   cancelarUso: () => llamar<void>('cancelar_uso'),
+
+  // Organización: etiquetas y colecciones (mismas tablas, distinta clase).
+  marcas: () => llamar<Marca[]>('marcas'),
+  crearMarca: (nombre: string, color: string, clase: ClaseMarca) => llamar<number>('crear_marca', { nombre, color, clase }),
+  editarMarca: (id: number, nombre: string, color: string) => llamar<void>('editar_marca', { id, nombre, color }),
+  borrarMarca: (id: number) => llamar<void>('borrar_marca', { id }),
+  marcar: (rutas: string[], marca: number, poner: boolean) => llamar<void>('marcar', { rutas, marca, poner }),
+  rutasMarca: (marca: number) => llamar<string[]>('rutas_marca', { marca }),
+  marcasEn: (carpeta: string) => llamar<Record<string, number[]>>('marcas_en', { carpeta }),
+  marcasDe: (rutas: string[]) => llamar<Record<string, number[]>>('marcas_de', { rutas }),
+  espacios: () => llamar<Espacio[]>('espacios'),
+  guardarEspacio: (nombre: string, datos: string) => llamar<void>('guardar_espacio', { nombre, datos }),
+  borrarEspacio: (nombre: string) => llamar<void>('borrar_espacio', { nombre }),
+  reglas: () => llamar<Regla[]>('reglas'),
+  guardarRegla: (regla: Regla) => llamar<void>('guardar_regla', { regla }),
+  borrarRegla: (id: string) => llamar<void>('borrar_regla', { id }),
+  simularRegla: (regla: Regla) => llamar<PasoRegla[]>('simular_regla', { regla }),
+  aplicarRegla: (regla: Regla, elegidas: string[]) => llamar<number>('aplicar_regla', { regla, elegidas }),
+  buscarDuplicados: (raices: string[], minTamano: number, avance: (a: AvanceDuplicados) => void) => {
+    if (!nativo) return llamar<GrupoDuplicados[] | null>('buscar_duplicados', { raices, minTamano, avance });
+    const canal = new tauri.Channel<AvanceDuplicados>();
+    canal.onmessage = avance;
+    return llamar<GrupoDuplicados[] | null>('buscar_duplicados', { raices, minTamano, avance: canal });
+  },
+  cancelarDuplicados: () => llamar<void>('cancelar_duplicados'),
+  eliminarDuplicados: (conservar: string, borrar: string[]) => llamar<number>('eliminar_duplicados', { conservar, borrar }),
+  proponerRenombrado: (rutas: string[], patron: PatronRenombrado) => llamar<PropuestaNombre[]>('proponer_renombrado', { rutas, patron }),
+  aplicarRenombrado: (rutas: string[], patron: PatronRenombrado) => llamar<number>('aplicar_renombrado', { rutas, patron }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),
   /** Pide a Rust que avise (evento `disco`) cuando cambie la carpeta que muestra un panel. */
   vigilar: (canal: string, ruta: string | null) => llamar<void>('vigilar', { canal, ruta }),
 };
 
-type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[] };
+type Eventos = { 'tamano-carpeta': TamanoCarpeta; busqueda: ProgresoBusqueda; tarea: EstadoTarea; disco: string[]; regla: { nombre: string; tarea: number } };
 
 export function escuchar<K extends keyof Eventos>(evento: K, fn: (d: Eventos[K]) => void): void {
   if (nativo) void listen<Eventos[K]>(evento, (e) => fn(e.payload));

@@ -6,11 +6,15 @@
 pub mod cola;
 pub mod config;
 pub mod control;
+pub mod duplicados;
 pub mod error;
 pub mod historial;
 pub mod listado;
 pub mod modelo;
 pub mod operaciones;
+pub mod organizacion;
+pub mod reglas;
+pub mod renombrado;
 pub mod tamanos;
 pub mod uso;
 

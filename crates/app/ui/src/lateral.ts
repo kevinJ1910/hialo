@@ -3,6 +3,7 @@ import { api } from './api';
 import { iniciarArrastreFijado } from './arrastre';
 import { bus, desfijar, estado } from './estado';
 import { menu } from './ui';
+import { org, rutaMarca } from './org';
 import { $, $$, escapar, fmtTam, mismaRuta, nombreDe } from './util';
 import type { Acceso, Unidad } from './tipos';
 
@@ -48,11 +49,12 @@ export const lugares = (): { nombre: string; ruta: string; icono: string }[] => 
   ...accesos.map((a) => ({ nombre: a.nombre, ruta: a.ruta, icono: ICONOS[a.icono] ?? '📁' })),
   ...estado.recientes.map((r) => ({ nombre: nombreDe(r) || r, ruta: r, icono: '🕘' })),
   ...unidades.map((u) => ({ nombre: u.nombre, ruta: u.punto_montaje, icono: '💽' })),
+  ...[...org.marcas.values()].map((m) => ({ nombre: m.nombre, ruta: rutaMarca(m.id), icono: m.clase === 'coleccion' ? '◆' : '🏷' })),
 ];
 
 export function marcarActivo(): void {
   const r = estado.activo?.ruta ?? '';
-  $$('.lateral .item-lateral').forEach((n) => n.classList.toggle('activo', mismaRuta(n.dataset.r!, r)));
+  $$('.lateral .item-lateral[data-r]').forEach((n) => n.classList.toggle('activo', mismaRuta(n.dataset.r!, r)));
 }
 
 export async function iniciarLateral(): Promise<Acceso[]> {
@@ -90,6 +92,7 @@ export async function iniciarLateral(): Promise<Acceso[]> {
   });
   bus.on('recientes', pintarRecientes);
   bus.on('activo', marcarActivo);
+  bus.on('marcas', marcarActivo);
   // Las unidades cambian al conectar un USB: refrescar de vez en cuando.
   setInterval(async () => {
     unidades = await api.unidades();

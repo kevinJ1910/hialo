@@ -24,14 +24,44 @@ pub trait Papelera: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum Accion {
-    Copiar { pares: Vec<Par> },
-    Mover { pares: Vec<Par> },
-    Renombrar { de: PathBuf, a: PathBuf },
-    CrearCarpeta { ruta: PathBuf },
-    Eliminar { rutas: Vec<PathBuf> },
+    Copiar {
+        pares: Vec<Par>,
+    },
+    Mover {
+        pares: Vec<Par>,
+    },
+    Renombrar {
+        de: PathBuf,
+        a: PathBuf,
+    },
+    /// Renombrado masivo: pasos hechos en orden (incluye los nombres temporales).
+    RenombrarVarios {
+        pares: Vec<Par>,
+    },
+    CrearCarpeta {
+        ruta: PathBuf,
+    },
+    Eliminar {
+        rutas: Vec<PathBuf>,
+    },
 }
 
 impl Accion {
+    /// Movimientos que hace esta acción (al rehacerla) o su inversa (al deshacerla), en orden.
+    /// Sirve para que las etiquetas sigan a los archivos.
+    pub fn movimientos(&self, inversa: bool) -> Vec<Par> {
+        let pares: Vec<Par> = match self {
+            Accion::Mover { pares } | Accion::RenombrarVarios { pares } => pares.clone(),
+            Accion::Renombrar { de, a } => vec![(de.clone(), a.clone())],
+            _ => return Vec::new(),
+        };
+        if inversa {
+            pares.into_iter().rev().map(|(a, b)| (b, a)).collect()
+        } else {
+            pares
+        }
+    }
+
     /// Texto corto para la interfaz («Deshacer: mover 3 elementos»).
     pub fn describir(&self) -> String {
         let n = |k: usize| if k == 1 { "1 elemento".to_string() } else { format!("{k} elementos") };
@@ -39,6 +69,7 @@ impl Accion {
             Accion::Copiar { pares } => format!("copiar {}", n(pares.len())),
             Accion::Mover { pares } => format!("mover {}", n(pares.len())),
             Accion::Renombrar { a, .. } => format!("renombrar a «{}»", a.file_name().map(|s| s.to_string_lossy()).unwrap_or_default()),
+            Accion::RenombrarVarios { pares } => format!("renombrar {}", n(pares.len() / 2)),
             Accion::CrearCarpeta { .. } => "crear carpeta".into(),
             Accion::Eliminar { rutas } => format!("eliminar {}", n(rutas.len())),
         }
@@ -47,7 +78,9 @@ impl Accion {
     /// Rutas cuyo contenido cambia al deshacer o rehacer (para refrescar cachés).
     pub fn rutas(&self) -> Vec<PathBuf> {
         match self {
-            Accion::Copiar { pares } | Accion::Mover { pares } => pares.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect(),
+            Accion::Copiar { pares } | Accion::Mover { pares } | Accion::RenombrarVarios { pares } => {
+                pares.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect()
+            }
             Accion::Renombrar { de, a } => vec![de.clone(), a.clone()],
             Accion::CrearCarpeta { ruta } => vec![ruta.clone()],
             Accion::Eliminar { rutas } => rutas.clone(),
@@ -65,7 +98,9 @@ impl Accion {
                     papelera.enviar(&creados)
                 }
             }
-            Accion::Mover { pares } => pares.iter().rev().try_for_each(|(o, d)| operaciones::mover_exacto(d, o)),
+            Accion::Mover { pares } | Accion::RenombrarVarios { pares } => {
+                pares.iter().rev().try_for_each(|(o, d)| operaciones::mover_exacto(d, o))
+            }
             Accion::Renombrar { de, a } => operaciones::mover_exacto(a, de),
             Accion::CrearCarpeta { ruta } => {
                 if fs::read_dir(ruta)?.next().is_none() {
@@ -84,7 +119,9 @@ impl Accion {
                 let ctl = Control::new();
                 pares.iter().try_for_each(|(o, d)| operaciones::copiar_exacto(o, d, &ctl, &|_| {}))
             }
-            Accion::Mover { pares } => pares.iter().try_for_each(|(o, d)| operaciones::mover_exacto(o, d)),
+            Accion::Mover { pares } | Accion::RenombrarVarios { pares } => {
+                pares.iter().try_for_each(|(o, d)| operaciones::mover_exacto(o, d))
+            }
             Accion::Renombrar { de, a } => operaciones::mover_exacto(de, a),
             Accion::CrearCarpeta { ruta } => Ok(fs::create_dir(ruta)?),
             Accion::Eliminar { rutas } => papelera.enviar(rutas),
@@ -121,7 +158,7 @@ impl Historial {
     /// Anota una operación nueva. Borra lo que hubiera para rehacer, como cualquier editor.
     pub fn registrar(&mut self, a: Accion) {
         let vacia = match &a {
-            Accion::Copiar { pares } | Accion::Mover { pares } => pares.is_empty(),
+            Accion::Copiar { pares } | Accion::Mover { pares } | Accion::RenombrarVarios { pares } => pares.is_empty(),
             Accion::Eliminar { rutas } => rutas.is_empty(),
             _ => false,
         };

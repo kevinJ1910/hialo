@@ -33,7 +33,7 @@ export interface Filtro {
   carpeta: string;
 }
 
-export type Origen = { tipo: 'carpeta'; ruta: string } | { tipo: 'busqueda'; canal: string };
+export type Origen = { tipo: 'carpeta'; ruta: string } | { tipo: 'busqueda'; canal: string } | { tipo: 'rutas'; rutas: string[] };
 
 export interface Consulta {
   origen: Origen;
@@ -176,4 +176,68 @@ export interface VistaUso {
 export interface AvanceUso {
   bytes: number;
   archivos: number;
+}
+
+// ------------------------------------------------------------- organización (fase 4)
+export type ClaseMarca = 'etiqueta' | 'coleccion';
+export interface Marca {
+  id: number;
+  nombre: string;
+  color: string;
+  clase: ClaseMarca;
+  cuenta: number;
+}
+export interface Espacio {
+  nombre: string;
+  datos: string;
+  actualizado: number;
+}
+export type Condicion =
+  | { tipo: 'extension'; lista: string[] }
+  | { tipo: 'nombre_contiene'; texto: string }
+  | { tipo: 'tamano_mayor'; bytes: number }
+  | { tipo: 'tamano_menor'; bytes: number }
+  | { tipo: 'mas_antiguo'; dias: number };
+export type AccionRegla = { tipo: 'mover'; destino: string } | { tipo: 'copiar'; destino: string } | { tipo: 'etiquetar'; marca: number } | { tipo: 'papelera' };
+export interface Regla {
+  id: string;
+  nombre: string;
+  carpeta: string;
+  condiciones: Condicion[];
+  accion: AccionRegla;
+  automatica: boolean;
+}
+export interface PasoRegla {
+  ruta: string;
+  nombre: string;
+  tamano: number;
+  destino: string | null;
+  omitido: string | null;
+}
+export interface GrupoDuplicados {
+  tamano: number;
+  hash: string;
+  copias: { ruta: string; modificado: number }[];
+}
+export interface AvanceDuplicados {
+  fase: number;
+  hechos: number;
+  total: number;
+}
+export interface PatronRenombrado {
+  plantilla: string;
+  buscar: string;
+  reemplazar: string;
+  regex: boolean;
+  distinguir_mayusculas: boolean;
+  caso: 'igual' | 'minusculas' | 'mayusculas' | 'titulo';
+  inicio: number;
+  paso: number;
+  digitos: number;
+}
+export interface PropuestaNombre {
+  ruta: string;
+  actual: string;
+  nuevo: string;
+  error: string | null;
 }

@@ -28,6 +28,10 @@ pub enum Error {
     HistorialVacio(&'static str),
     #[error("Configuración no válida: {0}")]
     Config(String),
+    #[error("Error en la base de datos local: {0}")]
+    BaseDatos(String),
+    #[error("{0}")]
+    Regla(String),
 }
 
 /// Mensaje en español para los errores de disco más comunes; el resto se muestra tal cual.

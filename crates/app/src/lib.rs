@@ -4,6 +4,7 @@
 //! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
 mod miniaturas;
+mod organizar;
 mod previa;
 mod registro;
 
@@ -28,19 +29,19 @@ struct Estado {
     config: Mutex<Config>,
 }
 
-type Res<T> = Result<T, String>;
+pub(crate) type Res<T> = Result<T, String>;
 
 /// Ejecuta trabajo de disco fuera del hilo principal para no congelar la ventana.
-async fn bloqueante<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Res<T> {
+pub(crate) async fn bloqueante<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Res<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-fn texto(e: impl ToString) -> String {
+pub(crate) fn texto(e: impl ToString) -> String {
     e.to_string()
 }
 
 /// Carpetas cuyo contenido o tamaño cambia al operar con `rutas` (y su destino).
-fn invalidar(rutas: &[String], destino: Option<&str>) {
+pub(crate) fn invalidar(rutas: &[String], destino: Option<&str>) {
     let mut dirs: Vec<PathBuf> = rutas.iter().filter_map(|r| Path::new(r).parent().map(Path::to_path_buf)).collect();
     dirs.extend(rutas.iter().map(PathBuf::from));
     if let Some(d) = destino {
@@ -470,6 +471,25 @@ pub fn run() {
                     let _ = manejador.emit("tarea", EventoTarea { estado: estado.clone(), carpetas });
                 }),
             );
+            // Etiquetas y colecciones: siguen a los archivos que Hialo mueve o renombra.
+            let estado = app.state::<Estado>();
+            let org =
+                estado.rutas.as_ref().and_then(|r| match hialo_core::organizacion::Organizacion::abrir(&r.datos.join("organizacion.db")) {
+                    Ok(o) => Some(Arc::new(o)),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "sin base de datos de organización");
+                        None
+                    }
+                });
+            if let Some(o) = org.clone() {
+                cola.al_mover(Arc::new(move |pares: &[(PathBuf, PathBuf)]| {
+                    if let Err(e) = o.mover(pares) {
+                        tracing::warn!(error = %e, "no se pudieron actualizar las etiquetas");
+                    }
+                }));
+            }
+            app.manage(organizar::EstadoOrg::new(org.clone()));
+            organizar::vigilar_automaticas(app.handle(), &app.state::<organizar::EstadoOrg>());
             app.manage(cola);
             let manejador = app.handle().clone();
             let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
@@ -501,6 +521,13 @@ pub fn run() {
                 }
                 _ => None,
             };
+            // Archivos etiquetados que otro programa movió mientras Hialo estaba cerrado.
+            if let (Some(o), Some(s)) = (org, servicio.clone()) {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    organizar::reconciliar(&o, &s);
+                });
+            }
             app.manage(servicio);
             Ok(())
         })
@@ -547,6 +574,27 @@ pub fn run() {
             vista_uso,
             quitar_de_uso,
             cancelar_uso,
+            organizar::marcas,
+            organizar::crear_marca,
+            organizar::editar_marca,
+            organizar::borrar_marca,
+            organizar::marcar,
+            organizar::rutas_marca,
+            organizar::marcas_en,
+            organizar::marcas_de,
+            organizar::espacios,
+            organizar::guardar_espacio,
+            organizar::borrar_espacio,
+            organizar::reglas,
+            organizar::guardar_regla,
+            organizar::borrar_regla,
+            organizar::simular_regla,
+            organizar::aplicar_regla,
+            organizar::buscar_duplicados,
+            organizar::cancelar_duplicados,
+            organizar::eliminar_duplicados,
+            organizar::proponer_renombrado,
+            organizar::aplicar_renombrado,
             nueva_ventana,
             leer_config,
             guardar_config,

@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 #[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
@@ -81,8 +81,16 @@ impl Filtro {
 #[derive(Deserialize, Debug)]
 #[serde(tag = "tipo", rename_all = "lowercase")]
 pub enum Origen {
-    Carpeta { ruta: String },
-    Busqueda { canal: String },
+    Carpeta {
+        ruta: String,
+    },
+    Busqueda {
+        canal: String,
+    },
+    /// Lista fija de rutas (colecciones y etiquetas). Las que ya no existen se omiten.
+    Rutas {
+        rutas: Vec<String>,
+    },
 }
 
 #[derive(Deserialize, Debug)]
@@ -203,6 +211,15 @@ pub fn consultar(q: &Consulta) -> Resultado<Listado> {
     let base = match &q.origen {
         Origen::Carpeta { ruta } => base_carpeta(ruta, q.forzar)?,
         Origen::Busqueda { canal } => BUSQUEDAS.lock().get(canal).cloned().unwrap_or_default(),
+        Origen::Rutas { rutas } => Arc::new(
+            rutas
+                .par_iter()
+                .filter_map(|r| {
+                    let p = Path::new(r);
+                    fs::metadata(p).ok().map(|m| entrada_con_meta(p, &m))
+                })
+                .collect(),
+        ),
     };
     Ok(aplicar(q, &base, false))
 }

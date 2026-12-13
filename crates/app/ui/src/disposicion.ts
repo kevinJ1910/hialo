@@ -117,29 +117,52 @@ function separador(s: HTMLElement, cont: HTMLElement, n: Division, a: HTMLElemen
   };
 }
 
-export function guardar(): void {
-  if (!estado.principal || !raiz) return;
+/** Pestañas, paneles y proporciones actuales en JSON (también para los espacios de trabajo). */
+export function serializar(): string {
   const ser = (n: Nodo): Guardado => (n.tipo === 'panel' ? { p: n.panel.pestanas.map((t) => t.ruta), a: n.panel.activa } : { d: n.dir, r: n.ratio, a: ser(n.a), b: ser(n.b) });
-  localStorage.setItem('disposicion', JSON.stringify(ser(raiz)));
+  return raiz ? JSON.stringify(ser(raiz)) : 'null';
 }
 
-/** Restaura la disposición guardada. Devuelve false si no había nada válido. */
-export function restaurar(): boolean {
+export function guardar(): void {
+  if (!estado.principal || !raiz) return;
+  localStorage.setItem('disposicion', serializar());
+}
+
+/** Sustituye la disposición por la de `json`. Devuelve false si no es válida (y no cambia nada). */
+export function cargar(json: string | null): boolean {
   let g: Guardado | null = null;
   try {
-    g = JSON.parse(localStorage.getItem('disposicion') ?? 'null');
+    g = JSON.parse(json ?? 'null');
   } catch {
-    /* ignorar */
+    return false;
   }
-  if (!g) return false;
+  if (!g || typeof g !== 'object') return false;
   const des = (x: Guardado): Nodo | null => {
-    if ('p' in x) return Array.isArray(x.p) && x.p.length ? { tipo: 'panel', panel: new Panel(x.p, x.a) } : null;
+    if ('p' in x) return Array.isArray(x.p) && x.p.length ? { tipo: 'panel', panel: new Panel(x.p.map(String), Number(x.a) || 0) } : null;
+    if (!x.a || !x.b) return null;
     const a = des(x.a), b = des(x.b);
     if (!a || !b) return a ?? b;
-    return { tipo: 'division', dir: x.d, ratio: x.r, a, b };
+    return { tipo: 'division', dir: x.d === 'columna' ? 'columna' : 'fila', ratio: Math.min(0.85, Math.max(0.15, Number(x.r) || 0.5)), a, b };
   };
-  raiz = des(g);
-  if (!raiz) return false;
+  const nuevo = des(g);
+  if (!nuevo) return false;
+  const anteriores = paneles();
+  raiz = nuevo;
   pintar();
+  anteriores.forEach((p) => p.destruir());
   return true;
+}
+
+/** Abre un espacio de trabajo guardado: carga la disposición y los paneles. */
+export async function abrirDisposicion(json: string): Promise<boolean> {
+  if (!cargar(json)) return false;
+  for (const p of paneles()) await p.activarPestana(p.activa, false);
+  activar(paneles()[0]);
+  paneles()[0].enfocarLista();
+  return true;
+}
+
+/** Restaura la disposición de la última sesión. Devuelve false si no había nada válido. */
+export function restaurar(): boolean {
+  return cargar(localStorage.getItem('disposicion'));
 }

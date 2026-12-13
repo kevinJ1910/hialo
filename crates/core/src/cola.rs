@@ -75,6 +75,8 @@ struct Tarea {
 
 /// Función que recibe cada cambio de estado (para emitir eventos a la interfaz).
 pub type Observador = Arc<dyn Fn(&EstadoTarea, &[PathBuf]) + Send + Sync>;
+/// Función que recibe los movimientos hechos (mover, renombrar, deshacer…), en orden.
+pub type AlMover = Arc<dyn Fn(&[crate::operaciones::Par]) + Send + Sync>;
 
 /// Cola de tareas con historial compartido.
 pub struct Cola {
@@ -83,6 +85,7 @@ pub struct Cola {
     historial: Arc<Mutex<Historial>>,
     papelera: Arc<dyn Papelera>,
     observador: Observador,
+    al_mover: Mutex<Option<AlMover>>,
 }
 
 impl std::fmt::Debug for Cola {
@@ -102,6 +105,7 @@ impl Cola {
             historial: Arc::new(Mutex::new(Historial::default())),
             papelera,
             observador,
+            al_mover: Mutex::new(None),
         })
     }
 
@@ -164,6 +168,7 @@ impl Cola {
                 (r, Accion::Eliminar { rutas: hechas })
             }
         };
+        self.avisar_movimientos(&accion, false);
         self.historial.lock().registrar(accion);
 
         let final_ = {
@@ -232,16 +237,37 @@ impl Cola {
     }
 
     /// Anota una operación instantánea (renombrar, crear carpeta) para poder deshacerla.
+    /// Anota una operación hecha fuera de la cola (renombrar, crear carpeta…).
     pub fn registrar(&self, a: Accion) {
+        self.avisar_movimientos(&a, false);
         self.historial.lock().registrar(a);
     }
 
     pub fn deshacer(&self) -> crate::Resultado<Accion> {
-        self.historial.lock().deshacer(self.papelera.as_ref())
+        let a = self.historial.lock().deshacer(self.papelera.as_ref())?;
+        self.avisar_movimientos(&a, true);
+        Ok(a)
     }
 
     pub fn rehacer(&self) -> crate::Resultado<Accion> {
-        self.historial.lock().rehacer(self.papelera.as_ref())
+        let a = self.historial.lock().rehacer(self.papelera.as_ref())?;
+        self.avisar_movimientos(&a, false);
+        Ok(a)
+    }
+
+    /// Registra quién debe enterarse de los movimientos (p. ej. las etiquetas).
+    pub fn al_mover(&self, f: AlMover) {
+        *self.al_mover.lock() = Some(f);
+    }
+
+    fn avisar_movimientos(&self, a: &Accion, inversa: bool) {
+        let m = a.movimientos(inversa);
+        if m.is_empty() {
+            return;
+        }
+        if let Some(f) = self.al_mover.lock().clone() {
+            f(&m);
+        }
     }
 
     pub fn resumen(&self) -> Resumen {
@@ -299,5 +325,45 @@ mod tests {
         if e.fase == Fase::Cancelada {
             assert!(!d.path().join("dest/g.bin").exists() || fs::metadata(d.path().join("dest/g.bin")).unwrap().len() == 9 << 20);
         }
+    }
+
+    #[test]
+    fn las_etiquetas_siguen_a_mover_renombrar_y_deshacer() {
+        use crate::organizacion::{Clase, Organizacion};
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("dest")).unwrap();
+        let f = d.path().join("a.txt");
+        fs::write(&f, "hola").unwrap();
+        let org = Arc::new(Organizacion::en_memoria().unwrap());
+        let e = org.crear_marca("Importante", "#e5484d", Clase::Etiqueta).unwrap();
+        org.marcar(std::slice::from_ref(&f), e, true).unwrap();
+        let cola = Cola::new(Arc::new(PapeleraFalsa::new(&d.path().join("p"))), Arc::new(|_, _| {}));
+        let o = org.clone();
+        cola.al_mover(Arc::new(move |pares| o.mover(pares).unwrap()));
+        let ruta = |r: &std::path::Path| r.to_string_lossy().into_owned();
+
+        let id = cola.encolar(Trabajo::Mover { origenes: vec![f.clone()], destino: d.path().join("dest") });
+        assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
+        let movido = d.path().join("dest/a.txt");
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&movido)]);
+
+        // Renombrado masivo registrado en la cola.
+        let propuestas = crate::renombrado::proponer(
+            std::slice::from_ref(&movido),
+            &crate::renombrado::Patron { plantilla: "nuevo".into(), ..Default::default() },
+        )
+        .unwrap();
+        let pasos = crate::renombrado::aplicar(&propuestas).unwrap();
+        cola.registrar(Accion::RenombrarVarios { pares: pasos });
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&d.path().join("dest/nuevo.txt"))]);
+        assert_eq!(cola.resumen().deshacer.as_deref(), Some("renombrar 1 elemento"));
+
+        cola.deshacer().unwrap();
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&movido)]);
+        cola.deshacer().unwrap();
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&f)]);
+        assert!(f.exists());
+        cola.rehacer().unwrap();
+        assert_eq!(org.rutas_de(e).unwrap(), [ruta(&movido)]);
     }
 }

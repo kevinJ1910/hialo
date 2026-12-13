@@ -30,6 +30,9 @@ nucleo-matcher = "0.3"
 tantivy = "0.27"
 pdf-extract = "0.12"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+blake3 = "1.8"
+file-id = "0.2"
+regex = "1"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "html", "regex-fancy"] }
 notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
 toml = "0.9"

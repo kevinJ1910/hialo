@@ -2,6 +2,11 @@
 // Puede haber varios paneles en la ventana (vista dividida).
 import { api, urlMiniatura } from './api';
 import { abrirMapaUso } from './componentes/MapaUso';
+import { abrirDuplicados } from './componentes/Duplicados';
+import { abrirEtiquetar } from './componentes/Organizar';
+import { abrirReglas } from './componentes/Reglas';
+import { abrirRenombrado } from './componentes/Renombrar';
+import { esVirtual, idDeRuta, org } from './org';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
 import { activar, anotarReciente, bus, estado, fijar } from './estado';
 import { abrirFiltros } from './filtros';
@@ -15,6 +20,12 @@ import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaR
 const SIGUIENTE_VISTA: Record<Vista, Vista> = { lista: 'cuadricula', cuadricula: 'galeria', galeria: 'lista' };
 const ICONO_VISTA: Record<Vista, string> = { lista: '☰', cuadricula: '▦', galeria: '🖼' };
 const NOMBRE_VISTA: Record<Vista, string> = { lista: 'lista', cuadricula: 'cuadrícula', galeria: 'galería' };
+
+/** Nombre visible de una ruta (las colecciones y etiquetas son rutas virtuales «marca:<id>»). */
+function tituloRuta(r: string): string {
+  if (esVirtual(r)) return org.marcas.get(idDeRuta(r))?.nombre ?? 'Colección';
+  return nombreDe(r) || r;
+}
 
 export function nuevaPestana(ruta: string): Pestana {
   return { id: nuevoId('t'), ruta, hist: [], idx: -1, orden: 'nombre', asc: true, filtro: filtroVacio(), vista: 'lista', agrupar: 'nada', busqueda: null, scroll: 0, sel: new Set(), ancla: null };
@@ -113,7 +124,7 @@ export class Panel {
     const c = this.$('.pestanas');
     c.innerHTML = this.pestanas
       .map((t, i) => `<div class="pestana${i === this.activa ? ' activa' : ''}" data-i="${i}" title="${escapar(t.ruta)}">
-        <span class="pi">${t.busqueda ? '⌕' : '📁'}</span><span class="tt">${escapar(t.busqueda ? `«${t.busqueda}»` : nombreDe(t.ruta) || t.ruta)}</span>
+        <span class="pi">${t.busqueda ? '⌕' : esVirtual(t.ruta) ? '◆' : '📁'}</span><span class="tt">${escapar(t.busqueda ? `«${t.busqueda}»` : tituloRuta(t.ruta))}</span>
         <button class="x" data-cerrar="${i}" title="Cerrar (Ctrl+W)">✕</button></div>`)
       .join('');
     c.querySelector('.activa')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -202,7 +213,7 @@ export class Panel {
       return;
     }
     if (cambio) {
-      anotarReciente(ruta);
+      if (!esVirtual(ruta)) anotarReciente(ruta);
       t.sel.clear();
       t.ancla = null;
       t.filtro.texto = '';
@@ -243,6 +254,11 @@ export class Panel {
 
   private pintarRuta(): void {
     const r = this.ruta, s = sep(r);
+    if (esVirtual(r)) {
+      const m = org.marcas.get(idDeRuta(r));
+      this.$('.ruta').innerHTML = `<span class="mig-busqueda"><i class="punto" style="background:${escapar(m?.color ?? '#888')}"></i> ${escapar(m ? `${m.clase === 'coleccion' ? 'Colección' : 'Etiqueta'} «${m.nombre}»` : 'Colección')}</span>`;
+      return;
+    }
     const partes = r.split(/[\\/]/).filter(Boolean);
     const absoluta = r.startsWith('/');
     let acc = absoluta ? '/' : '';
@@ -268,9 +284,11 @@ export class Panel {
     const n = ++this.solicitud;
     const vigente = () => n === this.solicitud && t === this.tab; // si no, llegó una respuesta más nueva
     let adelantado = false;
+    const virtual = esVirtual(t.ruta);
+    const rutas = virtual ? await api.rutasMarca(idDeRuta(t.ruta)) : [];
     const l = await api.consultar(
       {
-        origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : { tipo: 'carpeta', ruta: t.ruta },
+        origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : virtual ? { tipo: 'rutas', rutas } : { tipo: 'carpeta', ruta: t.ruta },
         orden: t.busqueda ? (t.ordenBusqueda ?? 'relevancia') : t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
       },
       (parcial) => {
@@ -280,7 +298,7 @@ export class Panel {
       },
     );
     if (!vigente()) return;
-    void api.vigilar(this.idVigilancia, t.busqueda ? null : t.ruta);
+    void api.vigilar(this.idVigilancia, t.busqueda || virtual ? null : t.ruta);
     // Tras un adelanto no se anima ni se mueve el scroll otra vez: el usuario ya está viendo la lista.
     this.mostrar(l, animar && !adelantado, adelantado ? undefined : scroll);
   }
@@ -298,6 +316,7 @@ export class Panel {
     if (scroll !== undefined) this.lista.cont.scrollTop = scroll;
     this.pintarCabecera();
     this.pintarChips();
+    void this.cargarMarcas();
     this.pintarEstado();
   }
 
@@ -444,8 +463,45 @@ export class Panel {
     return n;
   }
 
+  /** Etiquetas de cada elemento visible (ruta → ids). */
+  marcasFilas = new Map<string, number[]>();
+
+  /** Cambiaron etiquetas o colecciones: repintar puntos, título y, en una colección, su contenido. */
+  alCambiarMarcas(): void {
+    if (esVirtual(this.ruta)) {
+      this.pintarRuta();
+      void this.consultar();
+    } else void this.cargarMarcas();
+    this.pintarPestanas();
+  }
+
+  private async cargarMarcas(): Promise<void> {
+    if (!org.marcas.size) {
+      if (this.marcasFilas.size) (this.marcasFilas.clear(), this.lista.refrescar());
+      return;
+    }
+    const t = this.tab;
+    try {
+      const m = t.busqueda || esVirtual(t.ruta) ? await api.marcasDe(this.entradas.slice(0, 5000).map((e) => e.ruta)) : await api.marcasEn(t.ruta);
+      if (t !== this.tab) return;
+      this.marcasFilas = new Map(Object.entries(m));
+      this.lista.refrescar();
+    } catch {
+      /* sin base de organización: no hay etiquetas que pintar */
+    }
+  }
+
   private actualizarFila(n: HTMLElement, e: Entrada): void {
     const t = this.tab;
+    const ids = this.marcasFilas.get(e.ruta)?.filter((id) => org.marcas.get(id)?.clase === 'etiqueta') ?? [];
+    let etq = n.querySelector<HTMLElement>('.etq');
+    if (ids.length || etq) {
+      if (!etq) (etq = el('span', 'etq')), n.querySelector('.nom .t')?.after(etq);
+      etq.innerHTML = ids
+        .map((id) => org.marcas.get(id)!)
+        .map((m) => `<i class="punto" style="background:${escapar(m.color)}" title="${escapar(m.nombre)}"></i>`)
+        .join('');
+    }
     n.classList.toggle('sel', t.sel.has(e.ruta));
     n.classList.toggle('cortado', !!estado.portapapeles?.cortar && estado.portapapeles.rutas.includes(e.ruta));
     n.classList.toggle('oculto-arch', e.oculto);
@@ -589,6 +645,7 @@ export class Panel {
   }
 
   renombrar(): void {
+    if (this.tab.sel.size > 1) return abrirRenombrado(this.seleccion());
     const [r] = this.seleccion();
     const e = r && this.porRuta(r);
     if (!e || this.tab.sel.size !== 1) return;
@@ -635,6 +692,7 @@ export class Panel {
 
   /** Otra operación cambió carpetas: recargar si esta pestaña muestra alguna. */
   alCambiar(carpetas: string[]): void {
+    if (esVirtual(this.ruta)) return void this.consultar();
     const t = this.tab;
     if (t.busqueda) {
       if (carpetas.some((c) => dentroDe(c, t.ruta))) void this.consultar();
@@ -661,6 +719,15 @@ export class Panel {
     items.push('-', { texto: 'Copiar', icono: '⧉', atajo: 'Ctrl+C', accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: 'Ctrl+X', accion: () => this.copiar(true) });
     if (una?.es_dir && estado.portapapeles) items.push({ texto: 'Pegar dentro', icono: '📋', accion: () => this.pegar(una.ruta) });
     if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: 'F2', accion: () => this.renombrar() });
+    else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: 'F2', accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
+    items.push('-', { texto: 'Etiquetas y colecciones…', icono: '🏷', accion: () => abrirEtiquetar(x, y, sel.map((e) => e.ruta), this.marcasFilas) });
+    const coleccion = esVirtual(this.ruta) ? org.marcas.get(idDeRuta(this.ruta)) : undefined;
+    if (coleccion)
+      items.push({
+        texto: `Quitar de «${coleccion.nombre}»`,
+        icono: '✕',
+        accion: () => void api.marcar(sel.map((e) => e.ruta), coleccion.id, false).then(() => bus.emit('marcas', null)),
+      });
     items.push('-', { texto: 'Eliminar', icono: '🗑', atajo: 'Supr', peligro: true, accion: () => this.eliminar() });
     menu(x, y, items);
   }
@@ -683,6 +750,8 @@ export class Panel {
       { texto: 'Filtrar y ordenar…', icono: '⚲', accion: () => abrirFiltros(this, this.$('.a-filtros')) },
       { texto: 'Fijar esta carpeta en el lateral', icono: '📌', accion: () => fijar([this.ruta]) },
       { texto: 'Mapa de uso de disco', icono: '◩', atajo: 'Ctrl+Shift+M', accion: () => void abrirMapaUso(this.ruta) },
+      { texto: 'Buscar duplicados aquí…', icono: '⧉', accion: () => abrirDuplicados(this.ruta) },
+      { texto: 'Reglas para esta carpeta…', icono: '⚙', accion: () => abrirReglas(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: 'F5', accion: () => void this.recargar() },
     ]);
   }

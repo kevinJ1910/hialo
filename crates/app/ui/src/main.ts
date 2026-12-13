@@ -14,7 +14,13 @@ import { iniciarLateral, marcarActivo } from './lateral';
 import { Panel } from './panel';
 import { abrirMapaUso, cerrarMapaUso, iniciarMapaUso, mapaAbierto, subirMapa } from './componentes/MapaUso';
 import { cerrarRapida, iniciarPrevia, moverRapida, pintarPrevia, rapidaAbierta, vistaRapida } from './previa';
-import { cerrarMenu } from './ui';
+import { cerrarMenu, aviso } from './ui';
+import { modalAbierto } from './componentes/Dialogo';
+import { abrirDuplicados } from './componentes/Duplicados';
+import { abrirEspacio, abrirEtiquetar, crearMarca, guardarEspacio, iniciarOrganizar } from './componentes/Organizar';
+import { abrirReglas } from './componentes/Reglas';
+import { abrirRenombrado } from './componentes/Renombrar';
+import { org } from './org';
 import { $, debounce } from './util';
 
 async function controlesVentana(): Promise<void> {
@@ -43,6 +49,7 @@ function enlazarBus(): void {
   bus.on('disposicion', guardarLuego);
   bus.on('cambios', (dirs) => dirs.length && paneles().forEach((p) => p.alCambiar(dirs)));
   bus.on('portapapeles', () => paneles().forEach((p) => p.refrescarFilas()));
+  bus.on('marcas', () => paneles().forEach((p) => p.alCambiarMarcas()));
   bus.on('activo', (p) => {
     const varios = paneles().length > 1;
     paneles().forEach((x) => x.el.classList.toggle('enfocado', varios && x === p));
@@ -67,6 +74,7 @@ function enlazarBus(): void {
   });
   // Cambios hechos fuera de Hialo (otra app, el Explorador…) en carpetas abiertas.
   escuchar('disco', (carpetas) => bus.emit('cambios', carpetas));
+  escuchar('regla', (r) => aviso(`Regla automática «${r.nombre}» aplicada · Ctrl+Z para deshacer`));
   escuchar('tamano-carpeta', (d) => paneles().forEach((p) => p.tamanoCalculado(d.canal, d.ruta, d.tamano)));
   escuchar('busqueda', (d) => paneles().forEach((p) => p.progresoBusqueda(d.canal, d.encontrados, d.fin)));
 }
@@ -75,6 +83,8 @@ function atajos(): void {
   window.addEventListener('keydown', (e) => {
     const p = estado.activo;
     const c = e.ctrlKey || e.metaKey, k = e.key;
+    // Con una ventana de herramientas o el selector de etiquetas abiertos, la lista no recibe teclas.
+    if (modalAbierto() || document.querySelector('.etiquetar')) return;
     if (mapaAbierto()) {
       if (k === 'Escape') cerrarMapaUso();
       else if (k === 'Backspace') subirMapa();
@@ -184,6 +194,19 @@ function acciones(): Accion[] {
     { nombre: 'Ver como lista', icono: '☰', ejecutar: () => p.cambiarVista('lista') },
     { nombre: 'Ver como cuadrícula', icono: '▦', ejecutar: () => p.cambiarVista('cuadricula') },
     { nombre: 'Ver como galería', icono: '🖼', ejecutar: () => p.cambiarVista('galeria') },
+    { nombre: 'Etiquetas y colecciones de la selección…', icono: '🏷', ejecutar: () => {
+      const sel = p.seleccion();
+      if (!sel.length) return aviso('Selecciona primero algún archivo');
+      const r = p.el.getBoundingClientRect();
+      abrirEtiquetar(r.left + r.width / 2 - 130, r.top + 120, sel, p.marcasFilas);
+    } },
+    { nombre: 'Nueva colección', icono: '◆', ejecutar: () => void crearMarca('coleccion') },
+    { nombre: 'Nueva etiqueta', icono: '🏷', ejecutar: () => void crearMarca('etiqueta') },
+    { nombre: 'Renombrar varios elementos…', icono: '✎', atajo: 'F2', ejecutar: () => (p.seleccion().length > 1 ? abrirRenombrado(p.seleccion()) : p.renombrar()) },
+    { nombre: 'Reglas de organización…', icono: '⚙', ejecutar: () => abrirReglas(p.ruta) },
+    { nombre: 'Buscar duplicados en esta carpeta…', icono: '⧉', ejecutar: () => abrirDuplicados(p.ruta) },
+    { nombre: 'Guardar espacio de trabajo…', icono: '🗂', ejecutar: () => void guardarEspacio() },
+    ...org.espacios.map((e) => ({ nombre: `Abrir espacio «${e.nombre}»`, icono: '🗂', ejecutar: () => abrirEspacio(e.nombre) })),
     { nombre: 'Mapa de uso de disco de esta carpeta', icono: '◩', atajo: 'Ctrl+Shift+M', ejecutar: () => void abrirMapaUso(p.ruta) },
     { nombre: 'Agrupar por tipo', icono: '▤', ejecutar: () => p.agruparPor('tipo') },
     { nombre: 'Agrupar por fecha', icono: '▤', ejecutar: () => p.agruparPor('fecha') },
@@ -208,6 +231,7 @@ async function arrancar(): Promise<void> {
   iniciarTareas($('#tareas'));
   iniciarPaleta($('#paleta'), acciones);
   iniciarMapaUso($('#mapa'));
+  iniciarOrganizar($('#organizar'));
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();
   void controlesVentana();

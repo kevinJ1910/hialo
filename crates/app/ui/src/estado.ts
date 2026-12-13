@@ -59,6 +59,9 @@ export const bus = new Bus<{
   cerrarPanel: Panel;
   dividir: { panel: Panel; ruta: string };
   aVentana: { panel: Panel; indice: number };
+  /** Cambiaron las etiquetas o colecciones (o sus elementos). */
+  marcas: null;
+  espacios: null;
 }>();
 
 export function guardarAjustes(): void {
