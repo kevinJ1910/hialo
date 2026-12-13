@@ -172,7 +172,7 @@ class Simulacion {
           base = [...n.hijos!].map(([k, h]) => entrada(unir(ruta, k), k, h, this.tamanos));
         } else base = (this.busquedas.get(c.origen.canal) ?? []).map((e) => (e.es_dir ? { ...e, tamano: this.tamanos.get(e.ruta) ?? null } : e));
         const vis = base.filter((e) => c.ocultos || !e.oculto);
-        return { entradas: ordenar(filtrar(vis, c), c), total: vis.length } satisfies Listado;
+        return { entradas: ordenar(filtrar(vis, c), c), total: vis.length, parcial: false } satisfies Listado;
       }
       case 'calcular_tamanos':
         (a.rutas as string[]).forEach((r, i) =>

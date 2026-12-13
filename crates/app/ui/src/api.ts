@@ -11,7 +11,13 @@ function llamar<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 }
 
 export const api = {
-  consultar: (consulta: Consulta) => llamar<Listado>('consultar', { consulta }),
+  /** `adelanto` recibe las primeras entradas de una carpeta grande antes del listado completo. */
+  consultar: (consulta: Consulta, adelanto?: (l: Listado) => void) => {
+    if (!nativo) return llamar<Listado>('consultar', { consulta });
+    const canal = new tauri.Channel<Listado>();
+    if (adelanto) canal.onmessage = adelanto;
+    return llamar<Listado>('consultar', { consulta, adelanto: canal });
+  },
   calcularTamanos: (canal: string, rutas: string[]) => llamar<void>('calcular_tamanos', { canal, rutas }),
   cancelarTamanos: (canal: string) => llamar<void>('cancelar_tamanos', { canal }),
   buscar: (canal: string, ruta: string, texto: string) => llamar<void>('buscar', { canal, ruta, texto }),

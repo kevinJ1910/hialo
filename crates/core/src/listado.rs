@@ -95,7 +95,12 @@ pub struct Listado {
     pub entradas: Vec<Entrada>,
     /// Elementos en el origen antes de aplicar filtros (sin contar ocultos si no se muestran).
     pub total: usize,
+    /// `true` si es un adelanto de una carpeta grande que se sigue leyendo.
+    pub parcial: bool,
 }
+
+/// Elementos del primer adelanto de una carpeta grande. Basta para llenar la pantalla.
+pub const LOTE_INICIAL: usize = 2_000;
 
 const MAX_CACHE: usize = 48;
 static CACHE: LazyLock<Mutex<HashMap<PathBuf, Arc<Vec<Entrada>>>>> = LazyLock::new(Default::default);
@@ -103,8 +108,13 @@ static BUSQUEDAS: LazyLock<Mutex<HashMap<String, Arc<Vec<Entrada>>>>> = LazyLock
 
 pub fn leer_dir(ruta: &str) -> Resultado<Vec<Entrada>> {
     let lectura: Vec<_> = fs::read_dir(ruta)?.filter_map(|e| e.ok()).collect();
-    // En Windows DirEntry::metadata no hace una llamada extra; en paralelo para carpetas enormes.
-    Ok(lectura
+    Ok(entradas_de(&lectura))
+}
+
+/// Convierte entradas de directorio en [`Entrada`]. En Windows `DirEntry::metadata` no hace una
+/// llamada extra al sistema; en Linux sí, por eso se hace en paralelo.
+fn entradas_de(lectura: &[fs::DirEntry]) -> Vec<Entrada> {
+    lectura
         .par_iter()
         .filter_map(|d| {
             let p = d.path();
@@ -115,7 +125,7 @@ pub fn leer_dir(ruta: &str) -> Resultado<Vec<Entrada>> {
             };
             Some(entrada_con_meta(&p, &meta))
         })
-        .collect())
+        .collect()
 }
 
 fn base_carpeta(ruta: &str, forzar: bool) -> Resultado<Arc<Vec<Entrada>>> {
@@ -126,11 +136,7 @@ fn base_carpeta(ruta: &str, forzar: bool) -> Resultado<Arc<Vec<Entrada>>> {
         }
     }
     let v = Arc::new(leer_dir(ruta)?);
-    let mut c = CACHE.lock();
-    if c.len() >= MAX_CACHE {
-        c.clear();
-    }
-    c.insert(clave, v.clone());
+    guardar_en_cache(clave, v.clone());
     Ok(v)
 }
 
@@ -180,6 +186,41 @@ pub fn consultar(q: &Consulta) -> Resultado<Listado> {
         Origen::Carpeta { ruta } => base_carpeta(ruta, q.forzar)?,
         Origen::Busqueda { canal } => BUSQUEDAS.lock().get(canal).cloned().unwrap_or_default(),
     };
+    Ok(aplicar(q, &base, false))
+}
+
+/// Como [`consultar`], pero si la carpeta no está en caché y es grande, llama a `adelanto` con las
+/// primeras [`LOTE_INICIAL`] entradas (ya filtradas y ordenadas) antes de terminar de leer el resto.
+/// Así la interfaz pinta algo en milisegundos aunque la carpeta tenga 100.000 archivos.
+pub fn consultar_progresivo(q: &Consulta, adelanto: &mut dyn FnMut(Listado)) -> Resultado<Listado> {
+    let Origen::Carpeta { ruta } = &q.origen else { return consultar(q) };
+    let clave = PathBuf::from(ruta);
+    if !q.forzar && CACHE.lock().contains_key(&clave) {
+        return consultar(q);
+    }
+    let mut lector = fs::read_dir(ruta)?.filter_map(|e| e.ok());
+    let primeras: Vec<fs::DirEntry> = lector.by_ref().take(LOTE_INICIAL).collect();
+    let mut entradas = entradas_de(&primeras);
+    if primeras.len() == LOTE_INICIAL {
+        adelanto(aplicar(q, &entradas, true));
+        let resto: Vec<fs::DirEntry> = lector.collect();
+        entradas.extend(entradas_de(&resto));
+    }
+    let v = Arc::new(entradas);
+    guardar_en_cache(clave, v.clone());
+    Ok(aplicar(q, &v, false))
+}
+
+fn guardar_en_cache(clave: PathBuf, v: Arc<Vec<Entrada>>) {
+    let mut c = CACHE.lock();
+    if c.len() >= MAX_CACHE {
+        c.clear();
+    }
+    c.insert(clave, v);
+}
+
+/// Filtra, completa tamaños de carpetas conocidos y ordena.
+fn aplicar(q: &Consulta, base: &[Entrada], parcial: bool) -> Listado {
     let texto = q.filtro.texto.to_lowercase();
     let filtrar = q.filtro.activo();
     let mut total = 0;
@@ -197,7 +238,7 @@ pub fn consultar(q: &Consulta) -> Resultado<Listado> {
         .filter(|e| !filtrar || q.filtro.acepta(e, &texto))
         .collect();
     ordenar(&mut v, q.orden, q.asc);
-    Ok(Listado { entradas: v, total })
+    Listado { entradas: v, total, parcial }
 }
 
 #[cfg(test)]
@@ -223,6 +264,30 @@ mod tests {
         };
         let n: Vec<_> = consultar(&q).unwrap().entradas.into_iter().map(|e| e.nombre).collect();
         assert_eq!(n, ["zeta", "a.txt", "img2.png", "img10.png"]);
+    }
+
+    #[test]
+    fn adelanto_en_carpetas_grandes() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..(LOTE_INICIAL + 50) {
+            fs::write(d.path().join(format!("f{i}")), "x").unwrap();
+        }
+        let q = Consulta {
+            origen: Origen::Carpeta { ruta: d.path().to_string_lossy().into() },
+            orden: Orden::Nombre,
+            asc: true,
+            ocultos: true,
+            filtro: Filtro::default(),
+            forzar: false,
+        };
+        let mut adelantos = Vec::new();
+        let l = consultar_progresivo(&q, &mut |a| adelantos.push((a.entradas.len(), a.parcial))).unwrap();
+        assert_eq!(adelantos, vec![(LOTE_INICIAL, true)]);
+        assert_eq!((l.entradas.len(), l.parcial), (LOTE_INICIAL + 50, false));
+        // La segunda vez sale de la caché, sin adelanto.
+        adelantos.clear();
+        consultar_progresivo(&q, &mut |a| adelantos.push((a.entradas.len(), a.parcial))).unwrap();
+        assert!(adelantos.is_empty());
     }
 
     #[test]

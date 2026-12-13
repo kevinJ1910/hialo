@@ -19,6 +19,11 @@ directories.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "listado"
+harness = false
 
 [lints]
 workspace = true

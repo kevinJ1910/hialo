@@ -39,6 +39,8 @@ export interface Consulta {
 export interface Listado {
   entradas: Entrada[];
   total: number;
+  /** Adelanto de una carpeta grande que se sigue leyendo. */
+  parcial: boolean;
 }
 
 export interface Unidad {

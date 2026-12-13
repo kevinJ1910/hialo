@@ -29,6 +29,7 @@ toml = "0.9"
 directories = "6"
 tempfile = "3"
 proptest = "1"
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -49,8 +49,22 @@ fn invalidar(rutas: &[String], destino: Option<&str>) {
 }
 
 #[tauri::command]
-async fn consultar(consulta: Consulta) -> Res<Listado> {
-    bloqueante(move || listado::consultar(&consulta).map_err(texto)).await
+/// Lista una carpeta o resultados de búsqueda. En carpetas grandes envía antes un adelanto por
+/// `adelanto` para que la interfaz pinte en milisegundos.
+#[tracing::instrument(level = "debug", skip_all)]
+async fn consultar(consulta: Consulta, adelanto: tauri::ipc::Channel<Listado>) -> Res<Listado> {
+    bloqueante(move || {
+        let inicio = std::time::Instant::now();
+        let r = listado::consultar_progresivo(&consulta, &mut |l| {
+            tracing::debug!(ms = inicio.elapsed().as_millis() as u64, n = l.entradas.len(), "adelanto");
+            let _ = adelanto.send(l);
+        });
+        if let Ok(l) = &r {
+            tracing::debug!(ms = inicio.elapsed().as_millis() as u64, n = l.entradas.len(), "listado");
+        }
+        r.map_err(texto)
+    })
+    .await
 }
 
 #[derive(Serialize, Clone)]

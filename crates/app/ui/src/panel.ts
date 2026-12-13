@@ -7,7 +7,7 @@ import { abrirFiltros } from './filtros';
 import { deshacer, historial, rehacer } from './historial';
 import { ListaVirtual } from './lista';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
-import { filtroVacio, type Entrada, type Filtro, type Orden, type Pestana } from './tipos';
+import { filtroVacio, type Entrada, type Filtro, type Listado, type Orden, type Pestana } from './tipos';
 import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
 
 export function nuevaPestana(ruta: string): Pestana {
@@ -222,14 +222,33 @@ export class Panel {
   }
 
   // ---------------------------------------------------------------- consulta al núcleo
+  /** El listado mostrado es un adelanto de una carpeta grande. */
+  private parcial = false;
+
   async consultar({ forzar = false, animar = false, scroll }: { forzar?: boolean; animar?: boolean; scroll?: number } = {}): Promise<void> {
     const t = this.tab;
     const n = ++this.solicitud;
-    const l = await api.consultar({
-      origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : { tipo: 'carpeta', ruta: t.ruta },
-      orden: t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
-    });
-    if (n !== this.solicitud || t !== this.tab) return; // llegó una respuesta más nueva
+    const vigente = () => n === this.solicitud && t === this.tab; // si no, llegó una respuesta más nueva
+    let adelantado = false;
+    const l = await api.consultar(
+      {
+        origen: t.busqueda ? { tipo: 'busqueda', canal: t.id } : { tipo: 'carpeta', ruta: t.ruta },
+        orden: t.orden, asc: t.asc, ocultos: estado.ajustes.ocultos, filtro: t.filtro, forzar,
+      },
+      (parcial) => {
+        if (!vigente()) return;
+        adelantado = true;
+        this.mostrar(parcial, animar, scroll);
+      },
+    );
+    if (!vigente()) return;
+    // Tras un adelanto no se anima ni se mueve el scroll otra vez: el usuario ya está viendo la lista.
+    this.mostrar(l, animar && !adelantado, adelantado ? undefined : scroll);
+  }
+
+  private mostrar(l: Listado, animar: boolean, scroll: number | undefined): void {
+    const t = this.tab;
+    this.parcial = l.parcial;
     this.entradas = l.entradas;
     this.total = l.total;
     this.indice = new Map(l.entradas.map((e, i) => [e.ruta, i]));
@@ -346,6 +365,7 @@ export class Panel {
     const t = this.tab, n = this.entradas.length;
     let txt = `${n.toLocaleString('es')} elemento${n === 1 ? '' : 's'}`;
     if (filtroActivo(t.filtro) && n !== this.total) txt += ` de ${this.total.toLocaleString('es')}`;
+    if (this.parcial) txt = `Cargando… ${txt}`;
     if (t.busqueda && this.buscando) txt = this.buscando.fin ? `${txt} encontrados` : `Buscando… ${this.buscando.n.toLocaleString('es')} encontrados`;
     this.$('.e-n').textContent = txt;
     const sel = [...t.sel].map((r) => this.entradas[this.indice.get(r)!]).filter(Boolean);
