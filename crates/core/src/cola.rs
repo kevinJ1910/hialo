@@ -1,0 +1,303 @@
+//! Cola de operaciones en segundo plano.
+//!
+//! Copiar, mover y eliminar se ejecutan en su propio hilo, con progreso, pausa, reanudación y
+//! cancelación. Al terminar (también si se cancela a mitad) lo hecho se anota en el historial para
+//! poder deshacerlo. La interfaz nunca espera a una tarea.
+
+use crate::control::Control;
+use crate::historial::{Accion, Historial, Papelera, Resumen};
+use crate::operaciones::{self, Avance};
+use crate::Error;
+use parking_lot::Mutex;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Trabajo que se puede encolar.
+#[derive(Debug, Clone)]
+pub enum Trabajo {
+    Copiar { origenes: Vec<PathBuf>, destino: PathBuf },
+    Mover { origenes: Vec<PathBuf>, destino: PathBuf },
+    Eliminar { rutas: Vec<PathBuf> },
+}
+
+impl Trabajo {
+    fn tipo(&self) -> &'static str {
+        match self {
+            Trabajo::Copiar { .. } => "copiar",
+            Trabajo::Mover { .. } => "mover",
+            Trabajo::Eliminar { .. } => "eliminar",
+        }
+    }
+
+    /// Carpetas afectadas (para refrescar listados y tamaños al terminar).
+    pub fn rutas(&self) -> Vec<PathBuf> {
+        match self {
+            Trabajo::Copiar { origenes, destino } | Trabajo::Mover { origenes, destino } => {
+                let mut v = origenes.clone();
+                v.push(destino.clone());
+                v
+            }
+            Trabajo::Eliminar { rutas } => rutas.clone(),
+        }
+    }
+}
+
+/// Fase de una tarea.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fase {
+    EnCurso,
+    Pausada,
+    Terminada,
+    Cancelada,
+    Fallida,
+}
+
+/// Estado de una tarea tal como lo ve la interfaz.
+#[derive(Debug, Clone, Serialize)]
+pub struct EstadoTarea {
+    pub id: u64,
+    pub tipo: &'static str,
+    pub fase: Fase,
+    pub avance: Avance,
+    pub elementos: usize,
+    pub error: Option<String>,
+}
+
+struct Tarea {
+    estado: Mutex<EstadoTarea>,
+    control: Control,
+}
+
+/// Función que recibe cada cambio de estado (para emitir eventos a la interfaz).
+pub type Observador = Arc<dyn Fn(&EstadoTarea, &[PathBuf]) + Send + Sync>;
+
+/// Cola de tareas con historial compartido.
+pub struct Cola {
+    tareas: Mutex<BTreeMap<u64, Arc<Tarea>>>,
+    siguiente: AtomicU64,
+    historial: Arc<Mutex<Historial>>,
+    papelera: Arc<dyn Papelera>,
+    observador: Observador,
+}
+
+impl std::fmt::Debug for Cola {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cola").field("tareas", &self.tareas.lock().len()).finish()
+    }
+}
+
+/// Intervalo mínimo entre avisos de progreso de una tarea.
+const INTERVALO: Duration = Duration::from_millis(100);
+
+impl Cola {
+    pub fn new(papelera: Arc<dyn Papelera>, observador: Observador) -> Arc<Self> {
+        Arc::new(Self {
+            tareas: Mutex::new(BTreeMap::new()),
+            siguiente: AtomicU64::new(1),
+            historial: Arc::new(Mutex::new(Historial::default())),
+            papelera,
+            observador,
+        })
+    }
+
+    /// Inicia un trabajo en segundo plano y devuelve su id.
+    pub fn encolar(self: &Arc<Self>, trabajo: Trabajo) -> u64 {
+        let id = self.siguiente.fetch_add(1, Ordering::Relaxed);
+        let elementos = match &trabajo {
+            Trabajo::Copiar { origenes, .. } | Trabajo::Mover { origenes, .. } => origenes.len(),
+            Trabajo::Eliminar { rutas } => rutas.len(),
+        };
+        let tarea = Arc::new(Tarea {
+            estado: Mutex::new(EstadoTarea {
+                id,
+                tipo: trabajo.tipo(),
+                fase: Fase::EnCurso,
+                avance: Avance::default(),
+                elementos,
+                error: None,
+            }),
+            control: Control::new(),
+        });
+        self.tareas.lock().insert(id, tarea.clone());
+        let cola = self.clone();
+        std::thread::spawn(move || cola.ejecutar(&tarea, trabajo));
+        id
+    }
+
+    fn ejecutar(&self, tarea: &Tarea, trabajo: Trabajo) {
+        let rutas = trabajo.rutas();
+        let inicio = Instant::now();
+        tracing::info!(tipo = trabajo.tipo(), elementos = tarea.estado.lock().elementos, "tarea iniciada");
+        (self.observador)(&tarea.estado.lock().clone(), &[]);
+
+        let ultimo: Mutex<Option<Instant>> = Mutex::new(None);
+        let aviso = |a: &Avance| {
+            let mut u = ultimo.lock();
+            if u.is_none_or(|t| t.elapsed() >= INTERVALO) {
+                *u = Some(Instant::now());
+                let e = {
+                    let mut e = tarea.estado.lock();
+                    e.avance = a.clone();
+                    e.clone()
+                };
+                (self.observador)(&e, &[]);
+            }
+        };
+        let mut pares = Vec::new();
+        let (resultado, accion) = match &trabajo {
+            Trabajo::Copiar { origenes, destino } => {
+                let r = operaciones::copiar(origenes, destino, &tarea.control, &aviso, &mut pares);
+                (r, Accion::Copiar { pares })
+            }
+            Trabajo::Mover { origenes, destino } => {
+                let r = operaciones::mover(origenes, destino, &tarea.control, &aviso, &mut pares);
+                (r, Accion::Mover { pares })
+            }
+            Trabajo::Eliminar { rutas } => {
+                let r = tarea.control.punto().and_then(|_| self.papelera.enviar(rutas));
+                let hechas = if r.is_ok() { rutas.clone() } else { Vec::new() };
+                (r, Accion::Eliminar { rutas: hechas })
+            }
+        };
+        self.historial.lock().registrar(accion);
+
+        let final_ = {
+            let mut e = tarea.estado.lock();
+            e.avance.hechos = e.avance.total.max(e.avance.hechos);
+            match &resultado {
+                Ok(()) => e.fase = Fase::Terminada,
+                Err(Error::Cancelado) => e.fase = Fase::Cancelada,
+                Err(err) => {
+                    e.fase = Fase::Fallida;
+                    e.error = Some(err.to_string());
+                }
+            }
+            e.clone()
+        };
+        tracing::info!(id = final_.id, fase = ?final_.fase, ms = inicio.elapsed().as_millis() as u64, "tarea terminada");
+        (self.observador)(&final_, &rutas);
+    }
+
+    fn con_tarea(&self, id: u64, f: impl FnOnce(&Tarea)) {
+        if let Some(t) = self.tareas.lock().get(&id).cloned() {
+            f(&t);
+        }
+    }
+
+    pub fn pausar(&self, id: u64) {
+        self.con_tarea(id, |t| {
+            t.control.pausar();
+            let e = {
+                let mut e = t.estado.lock();
+                if e.fase == Fase::EnCurso {
+                    e.fase = Fase::Pausada;
+                }
+                e.clone()
+            };
+            (self.observador)(&e, &[]);
+        });
+    }
+
+    pub fn reanudar(&self, id: u64) {
+        self.con_tarea(id, |t| {
+            let e = {
+                let mut e = t.estado.lock();
+                if e.fase == Fase::Pausada {
+                    e.fase = Fase::EnCurso;
+                }
+                e.clone()
+            };
+            t.control.reanudar();
+            (self.observador)(&e, &[]);
+        });
+    }
+
+    pub fn cancelar(&self, id: u64) {
+        self.con_tarea(id, |t| t.control.cancelar());
+    }
+
+    /// Estado de todas las tareas, más recientes primero.
+    pub fn tareas(&self) -> Vec<EstadoTarea> {
+        self.tareas.lock().values().rev().map(|t| t.estado.lock().clone()).collect()
+    }
+
+    /// Quita de la lista las tareas que ya acabaron.
+    pub fn limpiar(&self) {
+        self.tareas.lock().retain(|_, t| matches!(t.estado.lock().fase, Fase::EnCurso | Fase::Pausada));
+    }
+
+    /// Anota una operación instantánea (renombrar, crear carpeta) para poder deshacerla.
+    pub fn registrar(&self, a: Accion) {
+        self.historial.lock().registrar(a);
+    }
+
+    pub fn deshacer(&self) -> crate::Resultado<Accion> {
+        self.historial.lock().deshacer(self.papelera.as_ref())
+    }
+
+    pub fn rehacer(&self) -> crate::Resultado<Accion> {
+        self.historial.lock().rehacer(self.papelera.as_ref())
+    }
+
+    pub fn resumen(&self) -> Resumen {
+        self.historial.lock().resumen()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::historial::prueba::PapeleraFalsa;
+    use std::fs;
+
+    fn esperar(cola: &Cola, id: u64) -> EstadoTarea {
+        for _ in 0..500 {
+            let e = cola.tareas().into_iter().find(|t| t.id == id).unwrap();
+            if !matches!(e.fase, Fase::EnCurso | Fase::Pausada) {
+                return e;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("la tarea no terminó");
+    }
+
+    #[test]
+    fn copia_en_segundo_plano_y_deshace() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("dest")).unwrap();
+        fs::write(d.path().join("a.txt"), "hola").unwrap();
+        let avisos = Arc::new(Mutex::new(Vec::new()));
+        let a2 = avisos.clone();
+        let cola = Cola::new(Arc::new(PapeleraFalsa::new(&d.path().join("p"))), Arc::new(move |e, _| a2.lock().push(e.fase.clone())));
+        let id = cola.encolar(Trabajo::Copiar { origenes: vec![d.path().join("a.txt")], destino: d.path().join("dest") });
+        assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
+        assert!(d.path().join("dest/a.txt").exists());
+        assert_eq!(avisos.lock().last(), Some(&Fase::Terminada));
+        assert_eq!(cola.resumen().deshacer.as_deref(), Some("copiar 1 elemento"));
+        cola.deshacer().unwrap();
+        assert!(!d.path().join("dest/a.txt").exists());
+        cola.limpiar();
+        assert!(cola.tareas().is_empty());
+    }
+
+    #[test]
+    fn pausada_y_cancelada() {
+        let d = tempfile::tempdir().unwrap();
+        fs::create_dir(d.path().join("dest")).unwrap();
+        fs::write(d.path().join("g.bin"), vec![7u8; 9 << 20]).unwrap();
+        let cola = Cola::new(Arc::new(PapeleraFalsa::new(&d.path().join("p"))), Arc::new(|_, _| {}));
+        let id = cola.encolar(Trabajo::Copiar { origenes: vec![d.path().join("g.bin")], destino: d.path().join("dest") });
+        cola.pausar(id);
+        cola.cancelar(id);
+        let e = esperar(&cola, id);
+        assert!(matches!(e.fase, Fase::Cancelada | Fase::Terminada), "{e:?}");
+        if e.fase == Fase::Cancelada {
+            assert!(!d.path().join("dest/g.bin").exists() || fs::metadata(d.path().join("dest/g.bin")).unwrap().len() == 9 << 20);
+        }
+    }
+}

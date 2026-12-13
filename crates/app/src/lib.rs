@@ -6,14 +6,16 @@
 mod miniaturas;
 mod registro;
 
+use hialo_core::cola::{Cola, EstadoTarea, Trabajo};
 use hialo_core::config::{Config, Rutas};
+use hialo_core::historial::{Accion, Resumen};
 use hialo_core::listado::{self, Consulta, Listado};
 use hialo_core::{modelo, operaciones, tamanos};
 use hialo_indexer::busqueda;
 use hialo_platform::{Acceso, Nativo, Sistema, Unidad};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 /// Estado compartido por todos los comandos.
@@ -116,30 +118,35 @@ fn abrir(ruta: String) -> Res<()> {
     Nativo.abrir(Path::new(&ruta)).map_err(texto)
 }
 
+fn rutas(v: Vec<String>) -> Vec<PathBuf> {
+    v.into_iter().map(PathBuf::from).collect()
+}
+
+/// Copia en segundo plano; devuelve el id de la tarea. El final llega con el evento `tarea`.
 #[tauri::command]
-async fn copiar(origenes: Vec<String>, destino: String) -> Res<()> {
-    bloqueante(move || {
-        let r = operaciones::copiar(&origenes, &destino).map_err(texto);
-        invalidar(&[], Some(&destino));
-        r
-    })
-    .await
+fn copiar(cola: State<'_, Arc<Cola>>, origenes: Vec<String>, destino: String) -> u64 {
+    cola.encolar(Trabajo::Copiar { origenes: rutas(origenes), destino: destino.into() })
 }
 
 #[tauri::command]
-async fn mover(origenes: Vec<String>, destino: String) -> Res<()> {
-    bloqueante(move || {
-        let r = operaciones::mover(&origenes, &destino).map_err(texto);
-        invalidar(&origenes, Some(&destino));
-        r
-    })
-    .await
+fn mover(cola: State<'_, Arc<Cola>>, origenes: Vec<String>, destino: String) -> u64 {
+    cola.encolar(Trabajo::Mover { origenes: rutas(origenes), destino: destino.into() })
+}
+
+/// Envía a la papelera en segundo plano (nunca borra de forma definitiva).
+#[tauri::command]
+fn eliminar(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> u64 {
+    cola.encolar(Trabajo::Eliminar { rutas: self::rutas(rutas) })
 }
 
 #[tauri::command]
-async fn renombrar(ruta: String, nuevo: String) -> Res<String> {
+async fn renombrar(cola: State<'_, Arc<Cola>>, ruta: String, nuevo: String) -> Res<String> {
+    let cola = cola.inner().clone();
     bloqueante(move || {
         let r = operaciones::renombrar(&ruta, &nuevo).map_err(texto);
+        if let Ok(n) = &r {
+            cola.registrar(Accion::Renombrar { de: ruta.clone().into(), a: n.into() });
+        }
         invalidar(&[ruta], None);
         r
     })
@@ -147,24 +154,81 @@ async fn renombrar(ruta: String, nuevo: String) -> Res<String> {
 }
 
 #[tauri::command]
-async fn crear_carpeta(dir: String, nombre: String) -> Res<String> {
+async fn crear_carpeta(cola: State<'_, Arc<Cola>>, dir: String, nombre: String) -> Res<String> {
+    let cola = cola.inner().clone();
     bloqueante(move || {
         let r = operaciones::crear_carpeta(&dir, &nombre).map_err(texto);
+        if let Ok(n) = &r {
+            cola.registrar(Accion::CrearCarpeta { ruta: n.into() });
+        }
         invalidar(&[], Some(&dir));
         r
     })
     .await
 }
 
+/// Resultado de deshacer o rehacer, para avisar y refrescar las carpetas afectadas.
+#[derive(Serialize)]
+struct Deshecho {
+    descripcion: String,
+    carpetas: Vec<String>,
+}
+
+fn tras_historial(a: Accion) -> Deshecho {
+    let afectadas: Vec<String> = a.rutas().iter().map(|r| r.to_string_lossy().into_owned()).collect();
+    invalidar(&afectadas, None);
+    let carpetas = afectadas.iter().filter_map(|r| Path::new(r).parent().map(|p| p.to_string_lossy().into_owned())).collect();
+    Deshecho { descripcion: a.describir(), carpetas }
+}
+
 #[tauri::command]
-async fn eliminar(rutas: Vec<String>) -> Res<()> {
-    bloqueante(move || {
-        let lista: Vec<PathBuf> = rutas.iter().map(PathBuf::from).collect();
-        let r = Nativo.a_papelera(&lista).map_err(texto);
-        invalidar(&rutas, None);
-        r
-    })
-    .await
+async fn deshacer(cola: State<'_, Arc<Cola>>) -> Res<Deshecho> {
+    let cola = cola.inner().clone();
+    bloqueante(move || cola.deshacer().map(tras_historial).map_err(texto)).await
+}
+
+#[tauri::command]
+async fn rehacer(cola: State<'_, Arc<Cola>>) -> Res<Deshecho> {
+    let cola = cola.inner().clone();
+    bloqueante(move || cola.rehacer().map(tras_historial).map_err(texto)).await
+}
+
+#[tauri::command]
+fn historial(cola: State<'_, Arc<Cola>>) -> Resumen {
+    cola.resumen()
+}
+
+#[tauri::command]
+fn tareas(cola: State<'_, Arc<Cola>>) -> Vec<EstadoTarea> {
+    cola.tareas()
+}
+
+#[tauri::command]
+fn pausar_tarea(cola: State<'_, Arc<Cola>>, id: u64) {
+    cola.pausar(id);
+}
+
+#[tauri::command]
+fn reanudar_tarea(cola: State<'_, Arc<Cola>>, id: u64) {
+    cola.reanudar(id);
+}
+
+#[tauri::command]
+fn cancelar_tarea(cola: State<'_, Arc<Cola>>, id: u64) {
+    cola.cancelar(id);
+}
+
+#[tauri::command]
+fn limpiar_tareas(cola: State<'_, Arc<Cola>>) {
+    cola.limpiar();
+}
+
+/// Evento `tarea`: estado de una operación en segundo plano y, al terminar, las carpetas que cambiaron.
+#[derive(Serialize, Clone)]
+struct EventoTarea {
+    #[serde(flatten)]
+    estado: EstadoTarea,
+    carpetas: Vec<String>,
 }
 
 #[tauri::command]
@@ -219,6 +283,25 @@ pub fn run() {
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
             }
+            let manejador = app.handle().clone();
+            let cola = Cola::new(
+                Arc::new(Nativo),
+                Arc::new(move |estado: &EstadoTarea, afectadas: &[PathBuf]| {
+                    let mut carpetas = Vec::new();
+                    if !afectadas.is_empty() {
+                        let textos: Vec<String> = afectadas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
+                        invalidar(&textos, None);
+                        carpetas = afectadas
+                            .iter()
+                            .flat_map(|r| [Some(r.as_path()), r.parent()])
+                            .flatten()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .collect();
+                    }
+                    let _ = manejador.emit("tarea", EventoTarea { estado: estado.clone(), carpetas });
+                }),
+            );
+            app.manage(cola);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {
@@ -261,7 +344,15 @@ pub fn run() {
             leer_texto,
             nueva_ventana,
             leer_config,
-            guardar_config
+            guardar_config,
+            deshacer,
+            rehacer,
+            historial,
+            tareas,
+            pausar_tarea,
+            reanudar_tarea,
+            cancelar_tarea,
+            limpiar_tareas
         ])
         .run(tauri::generate_context!());
     if let Err(e) = resultado {
