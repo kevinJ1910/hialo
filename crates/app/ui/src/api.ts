@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { InfoPlugin, ManifiestoPlugin, ResultadoPlugin } from './tipos';
+import type { EnvioIa, EstadoIa, InfoPlugin, ManifiestoPlugin, MovimientoIa, ResultadoIa, ResultadoPlugin, TareaIa } from './tipos';
 import type { Avance, AvanceVersiones, CarpetaVersionada, ContenidoBoveda, PerfilSync, PlanSync, ResumenSync, TextoVersion, Version } from './tipos';
 import type { AvanceProyectos, Config, DiffGit, Editor, EstadoGit, Proyecto, SeguirTerminal, Terminal } from './tipos';
 import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
@@ -156,6 +156,18 @@ export const api = {
   desinstalarPlugin: (id: string) => llamar<InfoPlugin[]>('desinstalar_plugin', { id }),
   ejecutarPlugin: (id: string, accion: string, rutas: string[], carpeta: string) => llamar<ResultadoPlugin>('ejecutar_plugin', { id, accion, rutas, carpeta }),
   aplicarNombres: (pares: [string, string][]) => llamar<number>('aplicar_nombres', { pares }),
+  // Fase 7: IA con Claude. La clave va de la interfaz al almacén del sistema y nunca vuelve.
+  iaEstado: () => llamar<EstadoIa>('ia_estado'),
+  iaGuardarClave: (clave: string) => llamar<EstadoIa>('ia_guardar_clave', { clave }),
+  iaBorrarClave: () => llamar<EstadoIa>('ia_borrar_clave'),
+  iaProbarClave: () => llamar<void>('ia_probar_clave'),
+  iaConfigurar: (activada: boolean, limiteMensualUsd: number) => llamar<EstadoIa>('ia_configurar', { activada, limiteMensualUsd }),
+  iaAutorizar: (carpeta: string) => llamar<EstadoIa>('ia_autorizar', { carpeta }),
+  iaRevocar: (carpeta: string) => llamar<EstadoIa>('ia_revocar', { carpeta }),
+  iaPreparar: (tarea: TareaIa) => llamar<EnvioIa>('ia_preparar', { tarea }),
+  iaDescartar: (id: number) => llamar<void>('ia_descartar', { id }),
+  iaEnviar: (id: number) => llamar<ResultadoIa>('ia_enviar', { id }),
+  iaAplicarPlan: (movimientos: Pick<MovimientoIa, 'origen' | 'destino'>[]) => llamar<number>('ia_aplicar_plan', { movimientos }),
   leerConfig: () => llamar<Config>('leer_config'),
   guardarConfig: (config: Config) => llamar<void>('guardar_config', { config }),
   nuevaVentana: (ruta: string) => llamar<void>('nueva_ventana', { ruta }),

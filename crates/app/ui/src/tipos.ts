@@ -283,3 +283,40 @@ export interface AccionPlugin { id: string; nombre: string; extensiones: string[
 export interface ManifiestoPlugin { id: string; nombre: string; version: string; descripcion: string; autor: string; permisos: PermisoPlugin[]; acciones: AccionPlugin[] }
 export interface InfoPlugin extends ManifiestoPlugin { activo: boolean }
 export interface ResultadoPlugin { mensaje: string | null; texto: { titulo: string; contenido: string } | null; propuestas: PropuestaNombre[] }
+
+// Fase 7: IA con Claude.
+export interface EstadoIa {
+  activada: boolean;
+  tiene_clave: boolean;
+  carpetas: string[];
+  limite_mensual_usd: number;
+  gastado_mes_usd: number;
+  peticiones_mes: number;
+  modelo: string;
+}
+export type TareaIa =
+  | { tipo: 'preguntar'; carpeta: string; pregunta: string }
+  | { tipo: 'organizar'; carpeta: string; instruccion: string }
+  | { tipo: 'nombres'; rutas: string[]; instruccion: string }
+  | { tipo: 'resumir'; archivo: string };
+export interface EnvioIa {
+  id: number;
+  tipo: TareaIa['tipo'];
+  titulo: string;
+  sistema: string;
+  mensaje: string;
+  modelo: string;
+  caracteres: number;
+  tokens_estimados: number;
+  coste_maximo: number;
+  incluye_contenido: boolean;
+  omitidos: number;
+  gastado_mes_usd: number;
+  limite_mensual_usd: number;
+}
+export interface MovimientoIa { origen: string; destino: string; motivo: string; carpeta_nueva: boolean; error: string | null }
+export type ResultadoIa =
+  | { tipo: 'respuesta'; texto: string; rutas: string[]; coste: number }
+  | { tipo: 'plan'; resumen: string; movimientos: MovimientoIa[]; coste: number }
+  | { tipo: 'nombres'; propuestas: PropuestaNombre[]; coste: number }
+  | { tipo: 'resumen'; texto: string; coste: number };

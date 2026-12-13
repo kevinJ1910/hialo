@@ -7,6 +7,7 @@ import { $, $$, escapar } from './util';
 import { aplicarTema, exportarTema, temaActivo, TEMAS, validarTema, VARIABLES } from './temas';
 import { abrirAtajos } from './componentes/Atajos';
 import { abrirPlugins } from './componentes/Plugins';
+import { abrirAjustesIa } from './componentes/IA';
 
 const ACENTOS = ['#6c7bff', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#10b981', '#06b6d4', '#3b82f6', '#64748b'];
 const SEGMENTOS: [string, keyof Ajustes][] = [['s-tema', 'tema'], ['s-superficie', 'superficie'], ['s-densidad', 'densidad']];
@@ -84,6 +85,7 @@ export function iniciarAjustes(): void {
   $('#b-previa').onclick = () => cambiar('previa', !estado.ajustes.previa);
   $('#s-atajos').onclick = () => abrirAtajos();
   $('#s-plugins').onclick = () => abrirPlugins();
+  $('#s-ia').onclick = () => void abrirAjustesIa();
   iniciarTemas();
   temaOscuro.addEventListener('change', aplicarAjustes);
   bus.on('ajustes', aplicarAjustes);

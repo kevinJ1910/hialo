@@ -53,7 +53,7 @@ function TextoPlugin(props: { plugin: string; titulo: string; contenido: string;
   );
 }
 
-function NombresPlugin(props: { plugin: string; propuestas: PropuestaNombre[]; cerrar: () => void }) {
+export function NombresPlugin(props: { plugin: string; propuestas: PropuestaNombre[]; cerrar: () => void; icono?: string }) {
   const cambios = props.propuestas.filter((p) => p.nuevo !== p.actual);
   const errores = props.propuestas.filter((p) => p.error).length;
   const aplicar = async () => {
@@ -68,7 +68,7 @@ function NombresPlugin(props: { plugin: string; propuestas: PropuestaNombre[]; c
   };
   return (
     <Dialogo
-      titulo={`🧩 Nombres propuestos por «${props.plugin}»`}
+      titulo={`${props.icono ?? '🧩'} Nombres propuestos por «${props.plugin}»`}
       ancho={820}
       alCerrar={props.cerrar}
       pie={

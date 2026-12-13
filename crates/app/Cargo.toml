@@ -19,6 +19,7 @@ hialo-core.workspace = true
 hialo-indexer.workspace = true
 hialo-platform.workspace = true
 hialo-plugins.workspace = true
+hialo-ai.workspace = true
 tauri = { version = "2", features = ["protocol-asset"] }
 serde.workspace = true
 serde_json.workspace = true

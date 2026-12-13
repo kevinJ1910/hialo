@@ -2,6 +2,7 @@
 // Puede haber varios paneles en la ventana (vista dividida).
 import { atajoDe } from './atajos';
 import { accionesDePlugins } from './componentes/Plugins';
+import { estadoIa, nombresIa, organizarIa, preguntarIa, resumirIa } from './componentes/IA';
 import { api, urlMiniatura } from './api';
 import { abrirMapaUso } from './componentes/MapaUso';
 import { abrirDiff, abrirEnEditor, abrirLimpieza, menuRama, MARCADORES_PROYECTO, LETRA_GIT, NOMBRE_CAMBIO, NOMBRE_TIPO } from './componentes/Desarrollo';
@@ -792,6 +793,12 @@ export class Panel {
     }
     const extras = accionesDePlugins(sel, this.ruta);
     if (extras.length) items.push('-', ...extras);
+    if (estadoIa()?.activada && !esVirtual(this.ruta)) {
+      items.push('-');
+      if (una?.es_dir) items.push({ texto: 'Preguntar a Claude sobre esta carpeta…', icono: '✦', accion: () => preguntarIa(una.ruta) });
+      if (una && !una.es_dir) items.push({ texto: 'Resumir con Claude…', icono: '✦', accion: () => resumirIa(una.ruta) });
+      if (!this.tab.busqueda) items.push({ texto: 'Proponer nombres con Claude…', icono: '✦', accion: () => nombresIa(sel.map((e) => e.ruta)) });
+    }
     items.push('-', { texto: 'Etiquetas y colecciones…', icono: '🏷', accion: () => abrirEtiquetar(x, y, sel.map((e) => e.ruta), this.marcasFilas) });
     const coleccion = esVirtual(this.ruta) ? org.marcas.get(idDeRuta(this.ruta)) : undefined;
     if (coleccion)
@@ -824,6 +831,13 @@ export class Panel {
       { texto: 'Mapa de uso de disco', icono: '◩', atajo: atajoDe('mapa'), accion: () => void abrirMapaUso(this.ruta) },
       { texto: 'Buscar duplicados aquí…', icono: '⧉', accion: () => abrirDuplicados(this.ruta) },
       { texto: 'Reglas para esta carpeta…', icono: '⚙', accion: () => abrirReglas(this.ruta) },
+      ...(estadoIa()?.activada && !esVirtual(this.ruta)
+        ? ([
+            '-',
+            { texto: 'Preguntar a Claude sobre esta carpeta…', icono: '✦', accion: () => preguntarIa(this.ruta) },
+            { texto: 'Organizar con Claude…', icono: '✦', accion: () => organizarIa(this.ruta) },
+          ] as ItemMenu[])
+        : []),
       '-',
       { texto: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), accion: () => void abrirEnEditor([this.ruta]) },
       { texto: 'Abrir terminal aquí', icono: '>_', atajo: atajoDe('terminal'), accion: () => abrirTerminal(this.ruta) },

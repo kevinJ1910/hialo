@@ -4,6 +4,7 @@
 //! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
 mod herramientas;
+mod ia;
 mod miniaturas;
 mod organizar;
 mod plugins;
@@ -508,6 +509,8 @@ pub fn run() {
             app.manage(seguridad::EstadoVersiones::new(versiones));
             seguridad::iniciar_versiones(&app.state::<seguridad::EstadoVersiones>());
             seguridad::iniciar_bovedas(app.handle());
+            // IA con Claude (fase 7): apagada hasta que el usuario la active.
+            app.manage(Arc::new(ia::EstadoIa::iniciar(estado.rutas.as_ref().map(|r| r.datos.as_path()))));
             // Plugins WASM instalados (fase 8).
             app.manage(Arc::new(plugins::EstadoPlugins::iniciar(estado.rutas.as_ref().map(|r| r.datos.join("plugins")))));
             let manejador = app.handle().clone();
@@ -658,6 +661,17 @@ pub fn run() {
             plugins::desinstalar_plugin,
             plugins::ejecutar_plugin,
             plugins::aplicar_nombres,
+            ia::ia_estado,
+            ia::ia_guardar_clave,
+            ia::ia_borrar_clave,
+            ia::ia_probar_clave,
+            ia::ia_configurar,
+            ia::ia_autorizar,
+            ia::ia_revocar,
+            ia::ia_preparar,
+            ia::ia_descartar,
+            ia::ia_enviar,
+            ia::ia_aplicar_plan,
             nueva_ventana,
             leer_config,
             guardar_config,

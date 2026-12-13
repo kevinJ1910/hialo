@@ -27,6 +27,7 @@ import { abrirReglas } from './componentes/Reglas';
 import { abrirRenombrado } from './componentes/Renombrar';
 import { abrirAtajos } from './componentes/Atajos';
 import { abrirPlugins, refrescarPlugins } from './componentes/Plugins';
+import { abrirAjustesIa, organizarIa, preguntarIa, refrescarIa } from './componentes/IA';
 import { org } from './org';
 import { $, debounce } from './util';
 import { alCambiarVim, atajoDe, comandoDe, registrarComandos, teclaVim, type AccionesVim, type Comando } from './atajos';
@@ -272,6 +273,9 @@ function acciones(): Accion[] {
     { nombre: 'Personalizar apariencia', icono: '⚙', ejecutar: () => $('#b-ajustes').click() },
     { nombre: 'Personalizar atajos de teclado…', icono: '⌨', ejecutar: () => abrirAtajos() },
     { nombre: 'Plugins…', icono: '🧩', ejecutar: () => abrirPlugins() },
+    { nombre: 'Preguntar a Claude sobre esta carpeta…', icono: '✦', ejecutar: () => preguntarIa(p.ruta) },
+    { nombre: 'Organizar esta carpeta con Claude…', icono: '✦', ejecutar: () => organizarIa(p.ruta) },
+    { nombre: 'Ajustes de la IA (Claude)…', icono: '✦', ejecutar: () => void abrirAjustesIa() },
     { nombre: a.vim ? 'Desactivar el modo Vim' : 'Activar el modo Vim', icono: '⌨', ejecutar: ajustar('vim') },
     { nombre: 'Actualizar', icono: '⟳', atajo: atajoDe('recargar'), ejecutar: () => void p.recargar() },
     { nombre: 'Fijar esta carpeta en el lateral', icono: '📌', ejecutar: () => fijar([p.ruta]) },
@@ -299,6 +303,7 @@ async function arrancar(): Promise<void> {
   iniciarTerminal($('#terminal'));
   void refrescarVersionadas();
   void refrescarPlugins();
+  void refrescarIa();
   void iniciarHerramientas();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();

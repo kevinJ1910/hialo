@@ -207,6 +207,10 @@ class Simulacion {
     return { elementos: b.elementos.filter((e) => e.eliminado == null), papelera: b.elementos.filter((e) => e.eliminado != null) };
   }
   pluginsSim: any[] = [];
+  // Fase 7: IA simulada (sin red). Respuestas fijas que usan los nombres reales de la carpeta.
+  iaSim = { activada: false, tiene_clave: false, carpetas: [] as string[], limite_mensual_usd: 5, gastado_mes_usd: 0, peticiones_mes: 0, modelo: 'claude-opus-5-5' };
+  enviosIa = new Map<number, any>();
+  sigEnvioIa = 1;
   sigTerminal = 0;
   terminales = new Map<number, { salida: (d: Uint8Array) => void; carpeta: string }>();
   config: Record<string, any> = { herramientas: { editor: '', argumentos: ['{ruta}'], terminal: '', seguir_carpeta: true } };
@@ -500,6 +504,68 @@ class Simulacion {
       case 'aplicar_nombres': {
         for (const [r, n] of a.pares as [string, string][]) await this.invocar('renombrar', { ruta: r, nuevo: n });
         return (a.pares as unknown[]).length;
+      }
+      case 'ia_estado': return { ...this.iaSim };
+      case 'ia_guardar_clave': {
+        if (!String(a.clave).trim().startsWith('sk-ant-')) throw 'Las claves de API de Anthropic empiezan por «sk-ant-».';
+        this.iaSim.tiene_clave = true;
+        return { ...this.iaSim };
+      }
+      case 'ia_borrar_clave': this.iaSim.tiene_clave = false; return { ...this.iaSim };
+      case 'ia_probar_clave': if (!this.iaSim.tiene_clave) throw 'No hay clave de API guardada. Añádela en Ajustes › IA.'; return;
+      case 'ia_configurar': this.iaSim.activada = a.activada; this.iaSim.limite_mensual_usd = a.limiteMensualUsd; return { ...this.iaSim };
+      case 'ia_autorizar': {
+        if (!nodo(a.carpeta)?.dir) throw `No es una carpeta: ${a.carpeta}`;
+        if (!this.iaSim.carpetas.includes(a.carpeta)) this.iaSim.carpetas = [...this.iaSim.carpetas, a.carpeta].sort();
+        return { ...this.iaSim };
+      }
+      case 'ia_revocar': this.iaSim.carpetas = this.iaSim.carpetas.filter((c) => c !== a.carpeta); return { ...this.iaSim };
+      case 'ia_preparar': {
+        const t = a.tarea;
+        const ruta: string = t.carpeta ?? t.archivo ?? t.rutas[0];
+        if (!this.iaSim.activada) throw 'La IA está apagada. Actívala en Ajustes › IA.';
+        if (!this.iaSim.carpetas.some((c) => ruta === c || ruta.startsWith(c + S))) throw `La carpeta no está autorizada para la IA: ${ruta}`;
+        const hijos = t.carpeta ? [...(nodo(t.carpeta)?.hijos?.keys() ?? [])] : [];
+        const mensaje = t.tipo === 'resumir' ? `Archivo «${partes(t.archivo).pop()}»:\n<contenido>\nNotas de ejemplo\n</contenido>\n\nResume este archivo…`
+          : t.tipo === 'nombres' ? `Nombres actuales:\n<nombres>\n${t.rutas.map((r: string) => partes(r).pop()).join('\n')}\n</nombres>`
+          : `Carpeta «${partes(t.carpeta).pop()}». Listado:\n<listado>\n${hijos.join('\n')}\n</listado>\n\n${t.pregunta ?? t.instruccion}`;
+        const id = this.sigEnvioIa++;
+        const envio = { id, tipo: t.tipo, titulo: t.tipo, sistema: 'Eres el asistente integrado en Hialo…', mensaje, modelo: 'claude-opus-5-5', caracteres: mensaje.length + 400, tokens_estimados: Math.ceil(mensaje.length / 3) + 200, coste_maximo: 0.25, incluye_contenido: t.tipo === 'resumir', omitidos: 0, gastado_mes_usd: this.iaSim.gastado_mes_usd, limite_mensual_usd: this.iaSim.limite_mensual_usd };
+        if (this.iaSim.gastado_mes_usd + envio.coste_maximo > this.iaSim.limite_mensual_usd) throw 'Este envío superaría el límite de gasto del mes.';
+        this.enviosIa.set(id, { envio, tarea: t, hijos });
+        return envio;
+      }
+      case 'ia_descartar': this.enviosIa.delete(a.id); return;
+      case 'ia_enviar': {
+        const e = this.enviosIa.get(a.id);
+        if (!e) throw 'Este envío ya no está disponible; vuelve a prepararlo';
+        this.enviosIa.delete(a.id);
+        if (!this.iaSim.tiene_clave) throw 'No hay clave de API guardada. Añádela en Ajustes › IA.';
+        await new Promise((r) => setTimeout(r, 300));
+        const coste = 0.012;
+        this.iaSim.gastado_mes_usd += coste;
+        this.iaSim.peticiones_mes++;
+        const t = e.tarea;
+        const hijos: string[] = e.hijos;
+        if (t.tipo === 'resumir') return { tipo: 'resumen', texto: 'Notas personales con una lista de tareas.\n\n- Comprar café\n- Terminar Hialo', coste };
+        if (t.tipo === 'nombres') return { tipo: 'nombres', propuestas: t.rutas.map((r: string) => { const n = partes(r).pop()!; return { ruta: r, actual: n, nuevo: '2025-' + n.toLowerCase().replace(/\s+/g, '-'), error: null }; }), coste };
+        if (t.tipo === 'preguntar') return { tipo: 'respuesta', texto: `Encontré ${Math.min(2, hijos.length)} elementos que encajan con «${t.pregunta}».`, rutas: hijos.slice(0, 2).map((h) => unir(t.carpeta, h)), coste };
+        const archivos = hijos.filter((h) => !nodo(unir(t.carpeta, h))?.dir);
+        return {
+          tipo: 'plan', resumen: 'Agrupar los archivos sueltos por tipo.', coste,
+          movimientos: archivos.slice(0, 4).map((h, i) => ({ origen: unir(t.carpeta, h), destino: unir(t.carpeta, i % 2 ? 'Documentos' : 'Varios'), motivo: i % 2 ? 'Es un documento' : 'Archivo suelto', carpeta_nueva: !nodo(unir(t.carpeta, i % 2 ? 'Documentos' : 'Varios')), error: i === 3 ? 'Ya existe un elemento con ese nombre en el destino' : null })),
+        };
+      }
+      case 'ia_aplicar_plan': {
+        const grupos = new Map<string, string[]>();
+        for (const m of a.movimientos as { origen: string; destino: string }[]) grupos.set(m.destino, [...(grupos.get(m.destino) ?? []), m.origen]);
+        let n = 0;
+        for (const [destino, origenes] of grupos) {
+          if (!nodo(destino)) await this.invocar('crear_carpeta', { dir: 'C:\\' + partes(destino).slice(0, -1).join(S), nombre: partes(destino).pop() });
+          await this.invocar('mover', { origenes, destino });
+          n += origenes.length;
+        }
+        return n;
       }
       case 'leer_config': return structuredClone(this.config);
       case 'guardar_config': this.config = structuredClone(a.config); return;
