@@ -344,3 +344,16 @@ movimientos de una carpeta dentro de sí misma. El plan aprobado se aplica por l
 las carpetas que falten y se mueve por grupos, y Ctrl+Z lo deshace paso a paso. Hay un límite de gasto
 mensual (5 US$ por defecto) que se comprueba antes de preparar y otra vez antes de enviar, con el peor
 caso (entrada estimada más la salida máxima); después se anota lo que la API dice que se usó.
+
+## D-039 · Selección con rectángulo calculada con la maqueta, no con el DOM
+
+Arrastrar desde un espacio libre dibuja un rectángulo (`lazo.ts`) y selecciona lo que toca, como en el
+Explorador de Windows. La lista es virtual y solo existen en el DOM las filas visibles, así que los
+elementos tocados no se buscan por sus nodos: `ListaVirtual.enRectangulo` los calcula con la misma
+maqueta que usa para pintar (filas, columnas y cabeceras de grupo). Así el rectángulo puede crecer con
+el desplazamiento automático por miles de elementos sin pintarlos, y el coste depende de lo que abarca,
+no del tamaño de la carpeta. En la vista de lista cada fila ocupa todo el ancho, de modo que el lazo
+también empieza desde las columnas de fecha, tipo y tamaño o el hueco tras el nombre; arrastrar desde
+el icono o el nombre sigue moviendo archivos. Sin teclas reemplaza la selección, con Shift la amplía y
+con Ctrl invierte lo tocado; Esc la deja como estaba. La selección solo se vuelve a emitir cuando
+cambia, para no recalcular la vista previa en cada movimiento.

@@ -187,6 +187,9 @@ body.arrastrando, body.arrastrando * { cursor: grabbing !important; }
 .cabecera span.orden::after { content: ' ' attr(data-dir); }
 .archivos { flex: 1; position: relative; overflow: auto; outline: none; padding: 4px; contain: strict; }
 .lienzo { position: relative; width: 100%; }
+/* Rectángulo de selección con el ratón (lazo.ts). */
+.lazo { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; border: 1px solid var(--acento); background: color-mix(in srgb, var(--acento) 14%, transparent); border-radius: 3px; }
+body.con-lazo .fila { transition: none; }
 .fila { position: absolute; top: 0; left: 0; border-radius: calc(var(--radio) - 5px); cursor: default; will-change: transform; transition: background 0.12s; }
 .archivos.lista .fila { right: 0; height: calc(var(--fila) - 2px); display: grid; grid-template-columns: minmax(0, 1fr) 150px 130px 96px; gap: 8px; align-items: center; padding: 0 10px; }
 .archivos.cuadricula .fila { height: 142px; display: flex; flex-direction: column; align-items: stretch; padding: 4px; }
