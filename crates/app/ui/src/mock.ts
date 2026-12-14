@@ -26,7 +26,7 @@ function muchas(n: number): Record<string, Nodo> {
 
 const raiz = carpeta({
   Usuarios: carpeta({
-    kevin: carpeta({
+    usuario: carpeta({
       Escritorio: carpeta({ 'presentación.pptx': archivo(4.2e6), 'notas.txt': archivo(1300, 0.2) }),
       Descargas: carpeta({
         'instalador.exe': archivo(8.6e7, 1), 'atardecer.png': archivo(8.1e5, 3), 'montaña.jpg': archivo(2.2e6, 12), 'informe.pdf': archivo(2.4e6, 40),
@@ -268,7 +268,7 @@ class Simulacion {
       case 'cancelar_tamanos': return;
       case 'unidades': return [{ nombre: 'Disco local (C:)', punto_montaje: 'C:\\', total: 5e11, libre: 2.1e11 }, { nombre: 'Datos (D:)', punto_montaje: 'D:\\', total: 1e12, libre: 9e11 }];
       case 'accesos_rapidos': {
-        const h = 'C:\\Usuarios\\kevin';
+        const h = 'C:\\Usuarios\\usuario';
         return [['Inicio', '', 'home'], ['Escritorio', 'Escritorio', 'desktop'], ['Descargas', 'Descargas', 'download'], ['Documentos', 'Documentos', 'document'], ['Imágenes', 'Imágenes', 'image'], ['Música', 'Música', 'music'], ['Vídeos', 'Vídeos', 'video']]
           .map(([nombre, sub, icono]) => ({ nombre, ruta: sub ? unir(h, sub) : h, icono }));
       }
@@ -324,8 +324,8 @@ class Simulacion {
       case 'buscar_duplicados': {
         for (let f = 0; f < 3; f++) { await new Promise((r) => setTimeout(r, 100)); a.avance?.({ fase: f, hechos: 10, total: 20 }); }
         return [
-          { tamano: 2.2e6, hash: 'a1', copias: [{ ruta: 'C:\\Usuarios\\kevin\\Descargas\\montaña.jpg', modificado: ahora - 12 * dia }, { ruta: 'C:\\Usuarios\\kevin\\Imágenes\\montaña (1).jpg', modificado: ahora - 3 * dia }] },
-          { tamano: 1200, hash: 'b2', copias: [{ ruta: 'C:\\Usuarios\\kevin\\Descargas\\notas.txt', modificado: ahora - dia }, { ruta: 'C:\\Usuarios\\kevin\\Escritorio\\notas.txt', modificado: ahora - 5 * dia }, { ruta: 'C:\\Usuarios\\kevin\\Documentos\\notas.txt', modificado: ahora - 9 * dia }] },
+          { tamano: 2.2e6, hash: 'a1', copias: [{ ruta: 'C:\\Usuarios\\usuario\\Descargas\\montaña.jpg', modificado: ahora - 12 * dia }, { ruta: 'C:\\Usuarios\\usuario\\Imágenes\\montaña (1).jpg', modificado: ahora - 3 * dia }] },
+          { tamano: 1200, hash: 'b2', copias: [{ ruta: 'C:\\Usuarios\\usuario\\Descargas\\notas.txt', modificado: ahora - dia }, { ruta: 'C:\\Usuarios\\usuario\\Escritorio\\notas.txt', modificado: ahora - 5 * dia }, { ruta: 'C:\\Usuarios\\usuario\\Documentos\\notas.txt', modificado: ahora - 9 * dia }] },
         ];
       }
       case 'cancelar_duplicados': return;
@@ -349,7 +349,7 @@ class Simulacion {
       }
       // Herramientas para desarrolladores: «Proyectos\hialo» hace de repositorio Git.
       case 'estado_git': {
-        const raizGit = 'C:\\Usuarios\\kevin\\Descargas\\Proyectos\\hialo';
+        const raizGit = 'C:\\Usuarios\\usuario\\Descargas\\Proyectos\\hialo';
         if (!(a.carpeta + S).startsWith(raizGit + S)) return null;
         const cambios: Record<string, string> = a.carpeta === raizGit ? { 'main.rs': 'modificado', src: 'sin_seguimiento', target: 'ignorado' } : a.carpeta.endsWith('src') ? { 'lib.rs': 'nuevo' } : {};
         return { raiz: raizGit, rama: 'main', separado: false, adelante: 2, atras: 0, cambios, total: Object.values(cambios).filter((c) => c !== 'ignorado').length };
@@ -357,7 +357,7 @@ class Simulacion {
       case 'diff_git':
         return { texto: 'diff --git a/main.rs b/main.rs\n--- a/main.rs\n+++ b/main.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    println!("hola");\n+    println!("hola, <Hialo>");\n }\n', agregadas: 1, quitadas: 1, binario: false, truncado: false };
       case 'proyecto_en': case 'buscar_proyectos': {
-        const base = 'C:\\Usuarios\\kevin\\Descargas\\Proyectos';
+        const base = 'C:\\Usuarios\\usuario\\Descargas\\Proyectos';
         const todos = [
           { ruta: base + '\\hialo', nombre: 'hialo', tipos: ['rust'], modificado: ahora - 2 * dia, limpiables: nodo(base + '\\hialo\\target') ? [{ ruta: base + '\\hialo\\target', nombre: 'target', tamano: 3.1e8, recomendado: true }] : [] },
           { ruta: base + '\\web', nombre: 'web', tipos: ['node'], modificado: ahora - 120 * dia, limpiables: nodo(base + '\\web\\node_modules') ? [{ ruta: base + '\\web\\node_modules', nombre: 'node_modules', tamano: 1.8e8, recomendado: true }] : [] },
@@ -598,7 +598,7 @@ class Simulacion {
         rec('C:', raiz);
         return res;
       }
-      case 'estado_indice': return { elementos: 2100, escaneando: false, contenido: 12, indexando_contenido: false, raices: ['C:\\Usuarios\\kevin'] };
+      case 'estado_indice': return { elementos: 2100, escaneando: false, contenido: 12, indexando_contenido: false, raices: ['C:\\Usuarios\\usuario'] };
       case 'pausar_tarea': case 'reanudar_tarea': case 'cancelar_tarea': return;
       case 'renombrar': {
         const p = partes(a.ruta), nombre = p.pop()!, padre = nodo('C:\\' + p.join(S))!;

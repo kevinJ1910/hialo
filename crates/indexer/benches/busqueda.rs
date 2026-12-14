@@ -52,7 +52,7 @@ fn indice() -> Indice {
         let a = PALABRAS[(azar() % PALABRAS.len() as u64) as usize];
         let b = PALABRAS[(azar() % PALABRAS.len() as u64) as usize];
         let e = EXT[(azar() % EXT.len() as u64) as usize];
-        let dir = format!("C:/Usuarios/kevin/carpeta_{}/sub_{}", n % 100, (n / 100) % 100);
+        let dir = format!("C:/Usuarios/usuario/carpeta_{}/sub_{}", n % 100, (n / 100) % 100);
         i.poner(&PathBuf::from(dir).join(format!("{a}_{b}_{n}.{e}")), false, n as u64, 0);
     }
     i

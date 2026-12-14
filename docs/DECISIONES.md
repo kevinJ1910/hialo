@@ -7,7 +7,7 @@ El plan completo (fases, metas y cronograma) está en el documento «Plan maestr
 
 **Decisión:** la interfaz sigue en Tauri 2 con TypeScript, en lugar de una UI nativa en Rust (GPUI, iced, Slint, egui).
 
-**Motivo:** Kevin conoce bien TypeScript y la v0.2 ya tiene una UI funcional (pestañas, vista dividida, arrastre, filtros). Todo el trabajo pesado está en Rust; la UI solo pinta una lista virtualizada.
+**Motivo:** el autor conoce bien TypeScript y la v0.2 ya tiene una UI funcional (pestañas, vista dividida, arrastre, filtros). Todo el trabajo pesado está en Rust; la UI solo pinta una lista virtualizada.
 
 **Consecuencia:** el arranque en frío (< 300 ms) es el mayor riesgo, por WebView2. Se mide desde la fase 1 y se mitiga pintando primero desde caché.
 
