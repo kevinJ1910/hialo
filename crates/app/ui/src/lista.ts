@@ -191,6 +191,30 @@ export class ListaVirtual {
     }
   }
 
+  /**
+   * Índices de los elementos cuya celda toca el rectángulo dado (coordenadas del lienzo).
+   * Se calcula con la maqueta, no con el DOM, para incluir también las filas que no están pintadas.
+   */
+  enRectangulo(x0: number, y0: number, x1: number, y1: number): number[] {
+    const { alto, ancho } = this.medir();
+    this.maquetar();
+    const cab = this.conCabeceras ? 1 : 0;
+    const fA = Math.floor(Math.max(0, y0) / alto), fB = Math.floor(Math.max(0, y1) / alto);
+    // En la lista cada fila ocupa todo el ancho: basta con tocarla en vertical.
+    const cA = this.vista === 'lista' ? 0 : Math.floor(Math.max(0, x0) / ancho);
+    const cB = this.vista === 'lista' ? 0 : Math.min(this.cols - 1, Math.floor(Math.max(0, x1) / ancho));
+    const r: number[] = [];
+    this.grupos.forEach((g, gi) => {
+      const f0 = this.filaGrupo[gi] + cab, filas = Math.ceil(g.n / this.cols);
+      for (let f = Math.max(fA, f0); f <= Math.min(fB, f0 + filas - 1); f++)
+        for (let c = cA; c <= cB; c++) {
+          const i = g.inicio + (f - f0) * this.cols + c;
+          if (i < g.inicio + g.n) r.push(i);
+        }
+    });
+    return r;
+  }
+
   /** Desplaza lo justo para que el elemento `i` quede visible. */
   asegurarVisible(i: number): void {
     const { alto } = this.medir();
