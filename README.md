@@ -47,6 +47,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 
 ### Navegar
 - **Pestañas y vista dividida**: arrastra una pestaña al borde de un panel para dividir (izquierda, derecha, arriba o abajo) o fuera de la ventana para abrirla en otra. La disposición se recuerda al reabrir.
+- **Selección con el ratón**: arrastra desde un espacio libre (o, en la lista, desde las columnas de fecha, tipo o tamaño) para seleccionar varios archivos y carpetas con un rectángulo. Con Shift amplías la selección y con Ctrl inviertes lo que tocas; Esc cancela.
 - **Carpetas enormes sin esperas**: las primeras 2000 entradas aparecen en unos 20 ms aunque la carpeta tenga 100 000 archivos, y la lista se desplaza con fluidez.
 - **Tamaño real de las carpetas**, calculado en segundo plano sin bloquear nada.
 - **Filtros** por tipo, tamaño, fecha y nombre; **agrupar** por tipo, fecha o tamaño.

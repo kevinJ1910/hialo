@@ -18,6 +18,7 @@ import { esVirtual, idDeRuta, org } from './org';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
 import { activar, anotarReciente, bus, estado, fijar } from './estado';
 import { abrirFiltros } from './filtros';
+import { iniciarLazo } from './lazo';
 import { deshacer, historial, rehacer } from './historial';
 import { ListaVirtual, type Grupo } from './lista';
 import { agrupar, type Agrupar } from './grupos';
@@ -958,7 +959,24 @@ export class Panel {
 
     ar.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      const f = (e.target as HTMLElement).closest<HTMLElement>('.fila');
+      const destino = e.target as HTMLElement;
+      const f = destino.closest<HTMLElement>('.fila');
+      // Desde un espacio libre se selecciona con un rectángulo. En la vista de lista también desde
+      // las columnas de fecha, tipo y tamaño o el hueco tras el nombre, como en el Explorador.
+      const libre = !f || (this.tab.vista === 'lista' && !destino.closest('.ic, .mini, .t, .frag, .etq, .git'));
+      if (libre) {
+        if (destino !== ar && !ar.contains(destino)) return;
+        if (e.offsetX > ar.clientWidth && destino === ar) return; // barra de desplazamiento
+        return iniciarLazo(e, {
+          cont: ar,
+          lienzo: this.lista.lienzo,
+          enRectangulo: (x0, y0, x1, y1) => this.lista.enRectangulo(x0, y0, x1, y1),
+          rutaDe: (i) => this.entradas[i]?.ruta,
+          seleccionActual: () => this.tab.sel,
+          seleccionar: (rutas, ancla) => this.seleccionar(rutas, ancla),
+          alTerminar: () => (this.suprimirClic = true),
+        });
+      }
       if (!f) return;
       const r = f.dataset.r!;
       // Al empezar a arrastrar algo no seleccionado, se arrastra solo eso.
