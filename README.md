@@ -1,53 +1,106 @@
 <p align="center"><img src="recursos/icono.png" width="112" alt="Icono de Hialo"></p>
 
-# Hialo
+<h1 align="center">Hialo</h1>
 
-**Hialo** (del griego *hyalos*, vidrio) es un explorador de archivos para Windows hecho en **Rust** con **Tauri 2** y una interfaz en **TypeScript**. Está pensado para ser rápido con carpetas enormes y muy personalizable.
+<p align="center">
+  Un explorador de archivos rápido, moderno y muy personalizable para Windows.<br>
+  Hecho con <b>Rust</b> y <b>Tauri 2</b>. Gratis y de código abierto.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>⬇ Descargar para Windows</b></a> ·
+  <a href="#características">Características</a> ·
+  <a href="#compilar-desde-el-código">Compilar</a> ·
+  <a href="#contribuir">Contribuir</a>
+</p>
+
+<p align="center"><img src="docs/capturas/principal.png" alt="Ventana principal de Hialo con la lista de archivos y la vista previa de un documento Markdown"></p>
+
+**Hialo** (del griego *hyalos*, vidrio) quiere ser lo que el Explorador de Windows podría ser: abre carpetas con 100 000 archivos al instante, busca en todo el disco mientras escribes, nunca se congela al copiar y deja que lo adaptes a tu gusto. Todo el trabajo pesado se hace en Rust; la interfaz solo pinta.
+
+## Descargar e instalar
+
+1. Entra en [**Releases**](../../releases/latest) y descarga el archivo que termina en **`x64-setup.exe`**.
+2. Ábrelo y sigue el asistente. No necesita permisos de administrador: se instala solo para tu usuario.
+3. Busca **Hialo** en el menú Inicio.
+
+> **¿Windows muestra «Windows protegió tu PC»?** Pasa con las aplicaciones nuevas que aún no tienen firma de código. Haz clic en **Más información › Ejecutar de todas formas**. Si prefieres no hacerlo, puedes [compilar Hialo tú mismo](#compilar-desde-el-código).
+
+**Requisitos:** Windows 10 u 11 de 64 bits. Hialo usa WebView2, que ya viene con Windows 11; en Windows 10 el instalador lo descarga si falta.
+
+También hay un paquete **`.msi`** para instalaciones administradas en empresas o colegios.
+
+Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro programa.
+
+## Capturas
+
+| | |
+| --- | --- |
+| ![Dos paneles lado a lado con carpetas distintas](docs/capturas/vista-dividida.png) | ![Galería de fotos con miniaturas y panel de detalles](docs/capturas/galeria.png) |
+| **Vista dividida**: trabaja con dos carpetas a la vez y arrastra entre ellas. | **Galería** con miniaturas generadas en Rust y guardadas en caché. |
+| ![Foto a pantalla completa con flechas para pasar a la siguiente](docs/capturas/vista-rapida.png) | ![Mapa de bloques de colores que muestra qué carpetas ocupan más espacio](docs/capturas/mapa-de-uso.png) |
+| **Vista rápida** con la barra espaciadora, como en macOS. | **Mapa de uso de disco** para encontrar lo que ocupa espacio. |
+| ![Cuadro de búsqueda con resultados de archivos de todo el disco](docs/capturas/paleta.png) | ![Panel de personalización con temas, colores y redondeo de esquinas](docs/capturas/personalizacion.png) |
+| **Paleta de comandos** (Ctrl+K): acciones, lugares y archivos en un solo cuadro. | **Temas y colores**: ocho temas, color de acento, superficies, esquinas y densidad. |
 
 ## Características
 
-- **Pestañas y vista dividida**: arrastra una pestaña al borde de un panel para dividir la vista (izquierda, derecha, arriba o abajo), a otra tira de pestañas para moverla, o fuera de la ventana para abrirla en una ventana nueva. Los separadores se redimensionan arrastrando (doble clic para centrar). La disposición se restaura al reabrir.
-- **Tamaño de archivos y carpetas**: el tamaño de cada carpeta se calcula en segundo plano, en paralelo y con caché, sin bloquear la interfaz.
-- **Filtros**: por tipo, tamaño, fecha de modificación y nombre, y orden por nombre, fecha, tamaño o tipo.
-- **Carpetas fijadas** en el lateral: arrástralas a la sección *Fijados* o usa «Fijar en el lateral»; se reordenan arrastrando.
-- **Arrastrar y soltar**: entre carpetas, paneles, el lateral, la ruta o las pestañas (Ctrl para copiar), y **desde otras aplicaciones** hacia Hialo (como el Explorador: en la misma unidad mueve, entre unidades copia).
-- **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) para copiar, mover, renombrar, crear y eliminar. Nada se borra de forma definitiva: eliminar va a la papelera y deshacerlo la restaura.
-- **Operaciones en segundo plano** con progreso, pausa y cancelación; la ventana nunca se bloquea.
-- **Carpetas enormes**: las primeras 2.000 entradas aparecen en unos 20 ms aunque la carpeta tenga 100.000 archivos.
+### Navegar
+- **Pestañas y vista dividida**: arrastra una pestaña al borde de un panel para dividir (izquierda, derecha, arriba o abajo) o fuera de la ventana para abrirla en otra. La disposición se recuerda al reabrir.
+- **Carpetas enormes sin esperas**: las primeras 2000 entradas aparecen en unos 20 ms aunque la carpeta tenga 100 000 archivos, y la lista se desplaza con fluidez.
+- **Tamaño real de las carpetas**, calculado en segundo plano sin bloquear nada.
+- **Filtros** por tipo, tamaño, fecha y nombre; **agrupar** por tipo, fecha o tamaño.
+- **Carpetas fijadas** y **recientes** en el lateral, y **espacios de trabajo** para guardar pestañas y paneles y volver a ellos con un clic.
 - **Refresco automático** cuando otra aplicación cambia una carpeta abierta.
-- **Agrupar** por tipo, fecha o tamaño, y **carpetas recientes** en el lateral.
-- **Búsqueda instantánea** con índice persistente: búsqueda difusa por nombre (menos de 30 ms en un millón de archivos) con las letras resaltadas, filtros por extensión y carpeta, y orden por relevancia.
-- **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados (botón «Aa» en la búsqueda).
-- **Paleta de comandos** (Ctrl+K): acciones, lugares y archivos en un solo cuadro.
-- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio, ← y → para recorrer): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
-- **Galería** con miniaturas grandes generadas por Rust y guardadas en caché.
-- **Mapa de uso de disco** (Ctrl+Shift+M): treemap interactivo para ver qué ocupa más, entrar en carpetas y enviar a la papelera desde ahí.
-- **Etiquetas y colecciones**: un archivo puede tener varias etiquetas de color y estar en varias colecciones sin duplicarse; siguen al archivo aunque se mueva o se renombre.
-- **Espacios de trabajo**: guarda pestañas y paneles y vuelve a ellos con un clic.
-- **Reglas** (condición → acción) con simulación antes de aplicar y modo automático para carpetas como Descargas.
-- **Duplicados** por tamaño y BLAKE3, con revisión de qué copia conservar antes de enviar el resto a la papelera.
-- **Renombrado masivo** (F2 con varios elementos): plantillas, contador, buscar y reemplazar con expresiones regulares y vista previa.
-- **Git**: rama actual, commits por subir o bajar y el estado de cada archivo (M, A, U, D, !) en la lista; diff rápido con clic derecho › «Ver cambios».
-- **Terminal integrada** (Ctrl+`): PowerShell, cmd o tu shell bajo los paneles; sigue la carpeta que estás viendo sin interrumpir un programa en marcha.
-- **Limpieza de proyectos**: detecta proyectos Node, Rust, Python, Java, .NET y Flutter y muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones; se envían a la papelera y se pueden recuperar.
-- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed… o el que configures, con sus argumentos.
-- **Historial de versiones** por carpeta: cada cambio se guarda solo (sin duplicar contenido), con diff frente al archivo actual, restaurar y recuperar archivos borrados.
-- **Bóveda cifrada**: carpetas `.boveda` cifradas con XChaCha20-Poly1305 y Argon2id; se bloquean solas tras 10 minutos. Si olvidas la contraseña no hay forma de recuperarla.
-- **Sincronizar con otra unidad**: compara antes de copiar, eliges qué aplicar y lo reemplazado queda en una carpeta de respaldo del destino durante 30 días.
-- **Atajos configurables** (Ajustes › Teclado): cambia cualquier atajo, con aviso de conflictos, y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
-- **Temas**: ocho temas listos (incluido alto contraste) y exportar o importar tu tema como JSON.
-- **Plugins** en WebAssembly aislado: añaden acciones al menú contextual sin acceso a archivos, red ni sistema; ver [docs/PLUGINS.md](docs/PLUGINS.md).
-- **IA con Claude** (opcional, apagada por defecto): pregunta en lenguaje natural sobre una carpeta («¿dónde están las facturas de 2024?»), pide un plan para organizarla, nombres nuevos o el resumen de un archivo. Usa tu propia clave de API, guardada en el Administrador de credenciales de Windows; solo ve las carpetas que autorices, te enseña el texto exacto antes de enviarlo, tiene un límite de gasto mensual y lo que propone lo apruebas tú (con deshacer).
-- **Personalización**: tema oscuro/claro/sistema, color de acento, cinco superficies de color, redondeo de esquinas, densidad, animaciones y más.
 
-## Rendimiento
+### Buscar
+- **Búsqueda instantánea** en todo el disco con un índice propio: tolera errores de escritura y resalta las letras encontradas.
+- **Búsqueda dentro de archivos** (texto, código, Markdown y PDF) con fragmentos resaltados.
+- **Paleta de comandos** (Ctrl+K) para hacer cualquier cosa desde el teclado.
 
-- El listado, el orden (natural, en paralelo con Rayon en carpetas grandes), los filtros y la búsqueda (jwalk) se hacen en Rust; la interfaz solo pinta.
-- La lista está **virtualizada**: solo existen en pantalla las filas visibles, así 100 000 archivos se desplazan con fluidez.
-- Las operaciones de disco van fuera del hilo principal; las miniaturas se generan en paralelo y se guardan en caché en disco.
-- Compilación de release con LTO, `codegen-units = 1` y `panic = "unwind"` (un PDF dañado no puede cerrar la app).
+### Ver
+- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
+- **Galería** de miniaturas grandes.
+- **Mapa de uso de disco** (Ctrl+Shift+M) para ver qué ocupa más y enviarlo a la papelera desde ahí.
 
-## Atajos
+### Mover y ordenar con tranquilidad
+- **Arrastrar y soltar** entre carpetas, paneles, pestañas y el lateral, y también **desde otras aplicaciones**.
+- **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) para copiar, mover, renombrar, crear y eliminar. Eliminar va a la papelera y deshacerlo lo restaura.
+- **Operaciones en segundo plano** con progreso, pausa y cancelación.
+- **Etiquetas de color y colecciones**: un archivo puede estar en varias colecciones sin duplicarse, y las etiquetas lo siguen aunque lo muevas.
+- **Reglas automáticas** (por ejemplo, «los PDF de Descargas van a Documentos»), con simulación antes de aplicarlas.
+- **Duplicados**: los encuentra por contenido y te deja elegir qué copia conservar.
+- **Renombrado masivo** (F2 con varios elementos) con plantillas, contador, expresiones regulares y vista previa.
+
+### Para programadores
+- **Git**: rama, commits pendientes y estado de cada archivo en la lista, con diff rápido.
+- **Terminal integrada** (Ctrl+`) que sigue la carpeta que estás viendo.
+- **Limpieza de proyectos**: muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones, y los envía a la papelera.
+- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed o el que configures.
+
+### Proteger tus archivos
+- **Historial de versiones** por carpeta: cada cambio se guarda solo, con diff, restaurar y recuperar archivos borrados.
+- **Bóveda cifrada**: carpetas cifradas con XChaCha20-Poly1305 y Argon2id que se bloquean solas. Si olvidas la contraseña, no hay forma de recuperarla.
+- **Sincronizar con otra unidad**: compara antes de copiar y guarda lo reemplazado durante 30 días.
+
+### Hacerlo tuyo
+- **Temas**: ocho temas listos (incluido alto contraste), modo oscuro, claro o del sistema, color de acento, superficies, redondeo de esquinas, densidad y animaciones. Exporta o importa tu tema como JSON.
+- **Atajos configurables** con aviso de conflictos y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
+- **Plugins** en WebAssembly aislado que añaden acciones al menú contextual. Consulta [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### IA con Claude (opcional)
+Viene **apagada**. Si la activas, puedes preguntar en lenguaje natural sobre una carpeta («¿dónde están las facturas de 2024?»), pedir un plan para organizarla, nombres nuevos o el resumen de un archivo.
+
+- Usa **tu propia clave de API de Anthropic**, guardada en el Administrador de credenciales de Windows, nunca en un archivo.
+- Solo ve las carpetas que tú autorices y te muestra el texto exacto antes de enviarlo.
+- Tiene un límite de gasto mensual que tú decides.
+- Nunca cambia nada por su cuenta: cada propuesta pasa por tu aprobación y se puede deshacer.
+
+## Privacidad
+
+Hialo funciona sin conexión y no envía datos de uso. El índice de búsqueda, las miniaturas y la configuración se quedan en tu equipo. Lo único que sale a internet es lo que tú envíes a la IA, si la activas.
+
+## Atajos principales
 
 | Atajo | Acción |
 | --- | --- |
@@ -65,38 +118,65 @@
 | Ctrl+Shift+E | Abrir en mi editor |
 | F5 | Actualizar |
 
-## Desarrollo
+Todos se pueden cambiar en *Ajustes › Teclado*.
 
-Requisitos en Windows: [Rust](https://rustup.rs), [Node.js 20+](https://nodejs.org), WebView2 (incluido en Windows 11) y Visual Studio Build Tools con C++.
+## Compilar desde el código
+
+Necesitas [Rust](https://rustup.rs), [Node.js 20 o superior](https://nodejs.org) y, en Windows, Visual Studio Build Tools con la carga de trabajo de C++.
 
 ```powershell
+git clone https://github.com/kevinJ1910/hialo.git
+cd hialo
 npm install
-npm run tauri dev      # desarrollo con recarga en caliente
-npm run tauri build    # instalador en target\release\bundle
+npm run tauri dev      # abre la app con recarga en caliente
+npm run tauri build    # crea el instalador en target\release\bundle
+```
+
+Antes de enviar cambios:
+
+```powershell
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+npm run typecheck
 ```
 
-La interfaz también se puede abrir en un navegador con `npm run dev`: usa un sistema de archivos simulado (`crates/app/ui/src/mock.ts`).
+La interfaz también se puede abrir en un navegador con `npm run dev`. En ese modo usa un sistema de archivos simulado (`crates/app/ui/src/mock.ts`), útil para trabajar en el diseño sin compilar Rust.
 
-La configuración se guarda en `%APPDATA%\kevinJ1910\Hialo\config\config.toml` y el registro de diagnóstico en `%LOCALAPPDATA%\kevinJ1910\Hialo\data\registros\hialo.log` (nivel con `HIALO_LOG=debug`).
+Hialo está pensado para Windows, pero también compila y arranca en Linux, lo que sirve para desarrollar y hacer pruebas.
+
+**Dónde guarda sus datos:** la configuración está en `%APPDATA%\kevinJ1910\Hialo\config\config.toml` y el registro de diagnóstico en `%LOCALAPPDATA%\kevinJ1910\Hialo\data\registros\hialo.log`. Para un registro más detallado, arranca con la variable `HIALO_LOG=debug`.
 
 ## Arquitectura
 
-Workspace de Cargo con seis crates. Solo `app` conoce Tauri; el resto se prueba por separado.
+Es un workspace de Cargo con seis crates. Solo `app` conoce Tauri; el resto se prueba por separado.
 
 | Crate | Contenido |
 | --- | --- |
-| `crates/core` | modelo, listado con caché, filtros, orden natural, tamaños de carpetas, operaciones, configuración TOML |
-| `crates/indexer` | índice de nombres (SQLite + búsqueda difusa), búsqueda en contenido (tantivy) y vigilancia de carpetas |
-| `crates/platform` | sistema operativo detrás del trait `Sistema`: unidades, carpetas conocidas, papelera, abrir |
-| `crates/ai` | integración con Claude (fase 7), apagada por defecto |
-| `crates/plugins` | plugins WASM con permisos (fase 8) |
-| `crates/app` | Tauri: comandos, ventanas, miniaturas, registro; la interfaz TypeScript está en `crates/app/ui` |
+| `crates/core` | Modelo, listado con caché, filtros, orden natural, tamaños de carpetas, operaciones y configuración |
+| `crates/indexer` | Índice de nombres (SQLite y búsqueda difusa), búsqueda en contenido (tantivy) y vigilancia de carpetas |
+| `crates/platform` | Todo lo que depende del sistema operativo: unidades, carpetas conocidas, papelera, abrir archivos |
+| `crates/ai` | Integración opcional con Claude |
+| `crates/plugins` | Plugins WebAssembly con permisos |
+| `crates/app` | Aplicación Tauri: comandos, ventanas y miniaturas. La interfaz en TypeScript y SolidJS está en `crates/app/ui` |
 
-Las decisiones de arquitectura y la justificación de cada dependencia están en [`docs/DECISIONES.md`](docs/DECISIONES.md).
+Las decisiones de diseño y la justificación de cada dependencia están en [docs/DECISIONES.md](docs/DECISIONES.md), y las mediciones de rendimiento en [docs/RENDIMIENTO.md](docs/RENDIMIENTO.md).
+
+## Contribuir
+
+Las ideas, los reportes de errores y los pull requests son bienvenidos.
+
+- Para un error, abre un [issue](../../issues) con los pasos para reproducirlo y, si puedes, el registro de diagnóstico.
+- Los commits siguen [Conventional Commits](https://www.conventionalcommits.org/es/) en español, por ejemplo `feat: vista de columnas` o `fix: orden de fechas`.
+- El código de producción no usa `unwrap()` ni `expect()`, y cada dependencia nueva se justifica en `docs/DECISIONES.md`.
+- Ninguna operación destructiva sin papelera o respaldo y sin poder deshacerla.
+
+¿Quieres extender Hialo sin tocar su código? Escribe un plugin: [docs/PLUGINS.md](docs/PLUGINS.md) explica cómo, con un ejemplo en `ejemplos/plugin-palabras`.
 
 ## Versiones
 
 Cada etiqueta `vX.Y.Z` publica automáticamente una [Release](../../releases) con el instalador para Windows.
+
+## Licencia
+
+Hialo se distribuye con la [licencia MIT](LICENSE).
