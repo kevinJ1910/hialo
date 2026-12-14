@@ -2,3 +2,6 @@ target/
 node_modules/
 dist/
 crates/app/gen/
+
+# Material del video de presentación (archivos pesados)
+/video/
