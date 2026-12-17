@@ -178,7 +178,7 @@ Las ideas, los reportes de errores y los pull requests son bienvenidos.
 
 ## Versiones
 
-Cada etiqueta `vX.Y.Z` publica automáticamente una [Release](../../releases) con el instalador para Windows.
+Cada etiqueta `vX.Y.Z` publica automáticamente una [Release](../../releases) con el instalador para Windows. La versión del programa y de los instaladores se toma de la etiqueta, así que siempre coinciden.
 
 ## Licencia
 

@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hialo",
-  "version": "0.3.0",
   "identifier": "com.kevinj1910.hialo",
   "build": {
     "beforeDevCommand": "npm run dev",

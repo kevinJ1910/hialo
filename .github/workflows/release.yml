@@ -21,6 +21,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
+      # La versión del programa y de los instaladores sale de la etiqueta (v0.5.0 → 0.5.0), así el
+      # .exe nunca lleva una versión distinta de la release. tauri.conf.json no fija versión: Tauri
+      # usa la de Cargo.toml.
+      - name: Usar la versión de la etiqueta
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}' -replace '^v', ''
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "La etiqueta '${{ github.ref_name }}' no es vX.Y.Z" }
+          $c = Get-Content Cargo.toml -Raw
+          $c = $c -replace '(?m)^version = "[^"]+"', "version = `"$v`""
+          [IO.File]::WriteAllText("$PWD/Cargo.toml", $c)
+          npm version $v --no-git-tag-version --allow-same-version
+          cargo metadata --format-version 1 --no-deps | ConvertFrom-Json | ForEach-Object { $_.packages } |
+            Where-Object name -eq 'hialo' | ForEach-Object { if ($_.version -ne $v) { throw "Cargo.toml dice $($_.version), la etiqueta $v" } }
+          "Versión $v"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
