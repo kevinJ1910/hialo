@@ -46,6 +46,10 @@ pub struct Progreso {
 /// Busca duplicados dentro de `raices` (recursivo, sin seguir enlaces). Ignora archivos menores que
 /// `min_tamano` (los vacíos siempre). Devuelve los grupos ordenados por espacio recuperable.
 pub fn buscar(raices: &[PathBuf], min_tamano: u64, control: &Control, progreso: &Progreso) -> Resultado<Vec<Grupo>> {
+    crate::fondo::instalar(|| buscar_en_fondo(raices, min_tamano, control, progreso))
+}
+
+fn buscar_en_fondo(raices: &[PathBuf], min_tamano: u64, control: &Control, progreso: &Progreso) -> Resultado<Vec<Grupo>> {
     // 1. Recorrer y agrupar por tamaño.
     let mut archivos: Vec<(PathBuf, u64, u64)> = Vec::new();
     let mut vistos = HashSet::new();

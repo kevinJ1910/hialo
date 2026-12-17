@@ -10,6 +10,7 @@ pub mod control;
 pub mod duplicados;
 pub mod error;
 pub mod git;
+pub mod fondo;
 pub mod historial;
 pub mod listado;
 pub mod modelo;

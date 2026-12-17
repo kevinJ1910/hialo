@@ -207,7 +207,7 @@ pub fn detectar(dir: &Path) -> Option<Proyecto> {
 }
 
 fn medir(l: &mut [Limpiable], cancelar: &AtomicBool) {
-    l.par_iter_mut().for_each(|x| x.tamano = tamanos::calcular(Path::new(&x.ruta), cancelar).unwrap_or(0));
+    crate::fondo::instalar(|| l.par_iter_mut().for_each(|x| x.tamano = tamanos::calcular(Path::new(&x.ruta), cancelar).unwrap_or(0)));
 }
 
 /// Busca proyectos con algo que limpiar bajo `raiz` (incluida). No entra en carpetas ocultas ni

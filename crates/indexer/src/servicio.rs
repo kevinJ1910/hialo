@@ -51,13 +51,16 @@ fn ms(t: std::io::Result<std::time::SystemTime>) -> u64 {
 /// Recorre `raiz` en paralelo (jwalk) y devuelve un índice nuevo.
 pub fn escanear(raiz: &Path, excluir: &[String]) -> Indice {
     let excluir: Vec<String> = excluir.to_vec();
-    let walker = jwalk::WalkDir::new(raiz).skip_hidden(false).follow_links(false).min_depth(1).process_read_dir(move |_, _, _, hijos| {
-        for h in hijos.iter_mut().flatten() {
-            if h.file_type.is_dir() && excluir.iter().any(|x| h.file_name.to_string_lossy() == *x) {
-                h.read_children_path = None;
-            }
-        }
-    });
+    let walker =
+        jwalk::WalkDir::new(raiz).skip_hidden(false).follow_links(false).min_depth(1).parallelism(crate::paralelismo()).process_read_dir(
+            move |_, _, _, hijos| {
+                for h in hijos.iter_mut().flatten() {
+                    if h.file_type.is_dir() && excluir.iter().any(|x| h.file_name.to_string_lossy() == *x) {
+                        h.read_children_path = None;
+                    }
+                }
+            },
+        );
     let mut i = Indice::new();
     for e in walker.into_iter().flatten() {
         let es_dir = e.file_type.is_dir();

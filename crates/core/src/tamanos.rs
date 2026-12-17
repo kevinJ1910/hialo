@@ -37,10 +37,13 @@ pub fn invalidar(ruta: &Path) {
     }
 }
 
-/// Tamaño recursivo de una carpeta. `None` si se canceló.
+/// Tamaño recursivo de una carpeta. `None` si se canceló. Corre en el pool de fondo.
 pub fn calcular(ruta: &Path, cancelar: &AtomicBool) -> Option<u64> {
-    recorrer(ruta, cancelar, 0)
+    crate::fondo::instalar(|| recorrer(ruta, cancelar, 0))
 }
+
+/// Cada cuántas entradas de una misma carpeta se vuelve a mirar si hay que cancelar.
+const REVISAR_CADA: usize = 512;
 
 fn recorrer(ruta: &Path, cancelar: &AtomicBool, prof: usize) -> Option<u64> {
     if cancelar.load(Ordering::Relaxed) {
@@ -54,7 +57,11 @@ fn recorrer(ruta: &Path, cancelar: &AtomicBool, prof: usize) -> Option<u64> {
     let Ok(lectura) = fs::read_dir(ruta) else { return Some(0) };
     let mut archivos = 0u64;
     let mut subdirs = Vec::new();
-    for e in lectura.flatten() {
+    for (n, e) in lectura.flatten().enumerate() {
+        // Una carpeta con cientos de miles de archivos no debe retrasar la cancelación.
+        if n % REVISAR_CADA == REVISAR_CADA - 1 && cancelar.load(Ordering::Relaxed) {
+            return None;
+        }
         let Ok(ft) = e.file_type() else { continue };
         // No seguir enlaces ni puntos de reanálisis: evita bucles y contar dos veces.
         if ft.is_symlink() {
@@ -96,10 +103,12 @@ where
                 avisar(r, t);
             }
         }
-        pendientes.par_iter().for_each(|r| {
-            if let Some(t) = calcular(Path::new(r), &cancelar) {
-                avisar(r.clone(), t);
-            }
+        crate::fondo::instalar(|| {
+            pendientes.par_iter().for_each(|r| {
+                if let Some(t) = recorrer(Path::new(r), &cancelar, 0) {
+                    avisar(r.clone(), t);
+                }
+            });
         });
         let mut t = TRABAJOS.lock();
         if t.get(&canal).is_some_and(|c| Arc::ptr_eq(c, &cancelar)) {

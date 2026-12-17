@@ -211,6 +211,8 @@ export class Panel {
       this.$<HTMLInputElement>('.buscar input').value = '';
       this.$('.b-limpiar').classList.add('oculto');
     }
+    // Lo que se calculaba para la carpeta anterior ya no sirve: soltarlo antes de leer la nueva.
+    if (cambio) void api.cancelarTamanos(t.id);
     t.ruta = ruta;
     try {
       await this.consultar({ forzar, animar: cambio || !conservarScroll, scroll: conservarScroll ? t.scroll : cambio ? 0 : undefined });

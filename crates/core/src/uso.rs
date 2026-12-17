@@ -47,6 +47,10 @@ pub struct Progreso {
 
 /// Recorre `raiz`. Devuelve `None` si se canceló.
 pub fn analizar(raiz: &Path, cancelar: &AtomicBool, progreso: &Progreso) -> Option<Nodo> {
+    crate::fondo::instalar(|| analizar_en_fondo(raiz, cancelar, progreso))
+}
+
+fn analizar_en_fondo(raiz: &Path, cancelar: &AtomicBool, progreso: &Progreso) -> Option<Nodo> {
     let nombre = raiz.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| raiz.to_string_lossy().into_owned());
     recorrer(raiz, nombre.into(), cancelar, progreso)
 }

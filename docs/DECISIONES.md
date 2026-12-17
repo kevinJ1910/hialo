@@ -357,3 +357,15 @@ también empieza desde las columnas de fecha, tipo y tamaño o el hueco tras el 
 el icono o el nombre sigue moviendo archivos. Sin teclas reemplaza la selección, con Shift la amplía y
 con Ctrl invierte lo tocado; Esc la deja como estaba. La selección solo se vuelve a emitir cuando
 cambia, para no recalcular la vista previa en cada movimiento.
+
+## D-040 · Pool de hilos propio para el trabajo de disco en segundo plano
+
+Calcular el tamaño de las carpetas de `C:\`, el mapa de uso, los duplicados y el escaneo del índice
+recorren miles de carpetas durante minutos. Usaban el pool global de rayon, el mismo que usa el listado
+para leer una carpeta, así que al entrar en `C:\` y luego en otra carpeta el listado esperaba a que se
+liberaran hilos: la ventana parecía congelada (medido: 60 s para listar una carpeta de 6 elementos).
+Ahora ese trabajo corre en un pool propio (`fondo.rs`, la mitad de los núcleos; el disco suele ser el
+límite) y `jwalk` recorre en ese mismo pool. Además el listado de una carpeta pequeña (menos de 1024
+entradas) ya no usa rayon, el cálculo de tamaños revisa la cancelación también dentro de carpetas
+enormes, y la interfaz cancela el cálculo de la carpeta anterior en cuanto se navega a otra. Con todo
+ello, listar mientras se calcula `C:\` tarda 1 ms.
