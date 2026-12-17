@@ -445,6 +445,7 @@ fn nueva_ventana(app: AppHandle, ruta: String) -> Res<()> {
 
 /// Punto de entrada: carga la configuración, inicia el registro y abre la ventana principal.
 pub fn run() {
+    let inicio = std::time::Instant::now();
     let rutas = Rutas::sistema();
     let config = rutas.as_ref().map(|r| Config::cargar(&r.archivo_config())).unwrap_or_default();
     registro::iniciar(rutas.as_ref().map(|r| r.datos.join("registros")), &config.registro.nivel);
@@ -456,7 +457,9 @@ pub fn run() {
         .manage(herramientas::EstadoProyectos::default())
         .manage(herramientas::EstadoTerminal::default())
         .manage(seguridad::EstadoBovedas::default())
-        .setup(|app| {
+        .setup(move |app| {
+            let paso = |nombre: &str| tracing::debug!(ms = inicio.elapsed().as_millis() as u64, "arranque: {nombre}");
+            paso("inicio de setup");
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
             }
@@ -495,6 +498,7 @@ pub fn run() {
                     }
                 }));
             }
+            paso("cola y organización");
             app.manage(organizar::EstadoOrg::new(org.clone()));
             organizar::vigilar_automaticas(app.handle(), &app.state::<organizar::EstadoOrg>());
             app.manage(cola);
@@ -506,13 +510,16 @@ pub fn run() {
                     None
                 }
             });
+            paso("versiones abiertas");
             app.manage(seguridad::EstadoVersiones::new(versiones));
             seguridad::iniciar_versiones(&app.state::<seguridad::EstadoVersiones>());
             seguridad::iniciar_bovedas(app.handle());
+            paso("versiones y bóvedas");
             // IA con Claude (fase 7): apagada hasta que el usuario la active.
             app.manage(Arc::new(ia::EstadoIa::iniciar(estado.rutas.as_ref().map(|r| r.datos.as_path()))));
             // Plugins WASM instalados (fase 8).
             app.manage(Arc::new(plugins::EstadoPlugins::iniciar(estado.rutas.as_ref().map(|r| r.datos.join("plugins")))));
+            paso("IA y plugins");
             let manejador = app.handle().clone();
             let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
                 let textos: Vec<String> = carpetas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
@@ -551,6 +558,8 @@ pub fn run() {
                 });
             }
             app.manage(servicio);
+            paso("índice");
+            tracing::info!(ms = inicio.elapsed().as_millis() as u64, "arranque listo (setup)");
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {

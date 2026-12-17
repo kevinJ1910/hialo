@@ -58,7 +58,13 @@ export function marcarActivo(): void {
 }
 
 export async function iniciarLateral(): Promise<Acceso[]> {
-  [accesos, unidades] = await Promise.all([api.accesosRapidos(), api.unidades()]);
+  // Solo los accesos hacen falta para abrir la primera carpeta. Las unidades (que con un disco de
+  // red o un USB lento pueden tardar) se pintan cuando lleguen, sin retrasar el arranque.
+  const pedirUnidades = api.unidades().then((u) => {
+    unidades = u;
+    pintar();
+  });
+  accesos = await api.accesosRapidos();
   pintar();
   const lat = $('.lateral');
   lat.onclick = (e) => {
@@ -94,9 +100,11 @@ export async function iniciarLateral(): Promise<Acceso[]> {
   bus.on('activo', marcarActivo);
   bus.on('marcas', marcarActivo);
   // Las unidades cambian al conectar un USB: refrescar de vez en cuando.
-  setInterval(async () => {
-    unidades = await api.unidades();
-    pintar();
-  }, 30_000);
+  void pedirUnidades.finally(() =>
+    setInterval(async () => {
+      unidades = await api.unidades();
+      pintar();
+    }, 30_000),
+  );
   return accesos;
 }
