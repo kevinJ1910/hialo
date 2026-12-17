@@ -294,6 +294,30 @@ fn eliminar(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> u64 {
     cola.encolar(Trabajo::Eliminar { rutas: self::rutas(rutas) })
 }
 
+/// Comprime `rutas` en un `.zip` nuevo junto a ellas. Devuelve el id de la tarea y la ruta del zip.
+#[tauri::command]
+fn comprimir(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> Res<(u64, String)> {
+    let origenes = self::rutas(rutas);
+    let destino = hialo_core::comprimir::destino_zip(&origenes).map_err(texto)?;
+    let texto_destino = destino.to_string_lossy().into_owned();
+    Ok((cola.encolar(Trabajo::Comprimir { origenes, destino }), texto_destino))
+}
+
+/// Extrae cada `.zip` de `rutas` en una carpeta nueva junto a él. Devuelve los ids de las tareas.
+#[tauri::command]
+fn extraer(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> Res<Vec<u64>> {
+    self::rutas(rutas)
+        .into_iter()
+        .map(|zip| {
+            if !hialo_core::comprimir::es_zip(&zip) {
+                return Err(format!("«{}» no es un archivo .zip", zip.display()));
+            }
+            let destino = hialo_core::comprimir::destino_extraccion(&zip).map_err(texto)?;
+            Ok(cola.encolar(Trabajo::Extraer { zip, destino }))
+        })
+        .collect()
+}
+
 #[tauri::command]
 async fn renombrar(cola: State<'_, Arc<Cola>>, ruta: String, nuevo: String) -> Res<String> {
     let cola = cola.inner().clone();
@@ -445,6 +469,7 @@ fn nueva_ventana(app: AppHandle, ruta: String) -> Res<()> {
 
 /// Punto de entrada: carga la configuración, inicia el registro y abre la ventana principal.
 pub fn run() {
+    let inicio = std::time::Instant::now();
     let rutas = Rutas::sistema();
     let config = rutas.as_ref().map(|r| Config::cargar(&r.archivo_config())).unwrap_or_default();
     registro::iniciar(rutas.as_ref().map(|r| r.datos.join("registros")), &config.registro.nivel);
@@ -456,7 +481,9 @@ pub fn run() {
         .manage(herramientas::EstadoProyectos::default())
         .manage(herramientas::EstadoTerminal::default())
         .manage(seguridad::EstadoBovedas::default())
-        .setup(|app| {
+        .setup(move |app| {
+            let paso = |nombre: &str| tracing::debug!(ms = inicio.elapsed().as_millis() as u64, "arranque: {nombre}");
+            paso("inicio de setup");
             if let Ok(dir) = app.path().app_cache_dir() {
                 miniaturas::configurar(dir.join("miniaturas"));
             }
@@ -495,6 +522,7 @@ pub fn run() {
                     }
                 }));
             }
+            paso("cola y organización");
             app.manage(organizar::EstadoOrg::new(org.clone()));
             organizar::vigilar_automaticas(app.handle(), &app.state::<organizar::EstadoOrg>());
             app.manage(cola);
@@ -506,13 +534,16 @@ pub fn run() {
                     None
                 }
             });
+            paso("versiones abiertas");
             app.manage(seguridad::EstadoVersiones::new(versiones));
             seguridad::iniciar_versiones(&app.state::<seguridad::EstadoVersiones>());
             seguridad::iniciar_bovedas(app.handle());
+            paso("versiones y bóvedas");
             // IA con Claude (fase 7): apagada hasta que el usuario la active.
             app.manage(Arc::new(ia::EstadoIa::iniciar(estado.rutas.as_ref().map(|r| r.datos.as_path()))));
             // Plugins WASM instalados (fase 8).
             app.manage(Arc::new(plugins::EstadoPlugins::iniciar(estado.rutas.as_ref().map(|r| r.datos.join("plugins")))));
+            paso("IA y plugins");
             let manejador = app.handle().clone();
             let vigilante = Vigilante::new(Arc::new(move |carpetas: Vec<PathBuf>| {
                 let textos: Vec<String> = carpetas.iter().map(|r| r.to_string_lossy().into_owned()).collect();
@@ -551,6 +582,8 @@ pub fn run() {
                 });
             }
             app.manage(servicio);
+            paso("índice");
+            tracing::info!(ms = inicio.elapsed().as_millis() as u64, "arranque listo (setup)");
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("miniatura", |_ctx, peticion, respuesta| {
@@ -590,6 +623,8 @@ pub fn run() {
             renombrar,
             crear_carpeta,
             eliminar,
+            comprimir,
+            extraer,
             leer_texto,
             previa,
             analizar_uso,

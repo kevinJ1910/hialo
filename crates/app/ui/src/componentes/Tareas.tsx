@@ -9,8 +9,8 @@ import type { EstadoTarea } from '../tipos';
 import { aviso } from '../ui';
 import { fmtTam as formatoTamano } from '../util';
 
-const VERBO = { copiar: 'Copiando', mover: 'Moviendo', eliminar: 'Enviando a la papelera' } as const;
-const HECHO = { copiar: 'copiado', mover: 'movido', eliminar: 'enviado a la papelera' } as const;
+const VERBO = { copiar: 'Copiando', mover: 'Moviendo', eliminar: 'Enviando a la papelera', comprimir: 'Comprimiendo', extraer: 'Extrayendo' } as const;
+const HECHO = { copiar: 'copiado', mover: 'movido', eliminar: 'enviado a la papelera', comprimir: 'comprimido', extraer: 'extraído' } as const;
 /** Tiempo que una tarea terminada sigue visible. */
 const RETENER_MS = 2500;
 
@@ -33,7 +33,8 @@ function alCambiar(t: EstadoTarea): void {
   bus.emit('historial', null);
   if (t.fase === 'terminada') {
     const plural = t.elementos === 1 ? '' : 's';
-    aviso(`${elementos(t.elementos)} ${HECHO[t.tipo]}${t.tipo === 'eliminar' ? '' : plural} · Ctrl+Z para deshacer`);
+    const texto = t.tipo === 'extraer' ? 'Archivo extraído' : `${elementos(t.elementos)} ${HECHO[t.tipo]}${t.tipo === 'eliminar' ? '' : plural}`;
+    aviso(`${texto} · Ctrl+Z para deshacer`);
   } else if (t.fase === 'fallida') aviso(t.error ?? 'La operación falló', true);
   else aviso('Operación cancelada');
   setTimeout(() => setTareas((v) => v.filter((x) => x.id !== t.id)), RETENER_MS);

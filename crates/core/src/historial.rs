@@ -44,6 +44,12 @@ pub enum Accion {
     Eliminar {
         rutas: Vec<PathBuf>,
     },
+    /// Algo nuevo generado a partir de otros archivos (un `.zip` o una carpeta extraída).
+    /// Deshacer lo manda a la papelera y rehacer lo recupera de ella.
+    Crear {
+        ruta: PathBuf,
+        que: &'static str,
+    },
 }
 
 impl Accion {
@@ -72,6 +78,9 @@ impl Accion {
             Accion::RenombrarVarios { pares } => format!("renombrar {}", n(pares.len() / 2)),
             Accion::CrearCarpeta { .. } => "crear carpeta".into(),
             Accion::Eliminar { rutas } => format!("eliminar {}", n(rutas.len())),
+            Accion::Crear { ruta, que } => {
+                format!("{que} «{}»", ruta.file_name().map(|s| s.to_string_lossy()).unwrap_or_default())
+            }
         }
     }
 
@@ -84,6 +93,7 @@ impl Accion {
             Accion::Renombrar { de, a } => vec![de.clone(), a.clone()],
             Accion::CrearCarpeta { ruta } => vec![ruta.clone()],
             Accion::Eliminar { rutas } => rutas.clone(),
+            Accion::Crear { ruta, .. } => vec![ruta.clone()],
         }
     }
 
@@ -110,6 +120,13 @@ impl Accion {
                 }
             }
             Accion::Eliminar { rutas } => papelera.restaurar(rutas),
+            Accion::Crear { ruta, .. } => {
+                if ruta.exists() {
+                    papelera.enviar(std::slice::from_ref(ruta))
+                } else {
+                    Ok(())
+                }
+            }
         }
     }
 
@@ -125,6 +142,7 @@ impl Accion {
             Accion::Renombrar { de, a } => operaciones::mover_exacto(de, a),
             Accion::CrearCarpeta { ruta } => Ok(fs::create_dir(ruta)?),
             Accion::Eliminar { rutas } => papelera.enviar(rutas),
+            Accion::Crear { ruta, .. } => papelera.restaurar(std::slice::from_ref(ruta)),
         }
     }
 }

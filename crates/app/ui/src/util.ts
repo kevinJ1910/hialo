@@ -29,6 +29,8 @@ const formatoFecha = new Intl.DateTimeFormat('es', { dateStyle: 'short', timeSty
 export const fmtFecha = (ms: number): string => (ms ? formatoFecha.format(ms) : '');
 
 export const sep = (r: string): string => (r.includes('\\') ? '\\' : '/');
+/** `true` si la ruta es un archivo .zip (por extensión). */
+export const esZip = (r: string): boolean => /\.zip$/i.test(r);
 export const nombreDe = (r: string): string => r.split(/[\\/]/).filter(Boolean).pop() ?? r;
 export function padreDe(r: string): string {
   const s = r.replace(/[\\/]+$/, '');

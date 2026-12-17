@@ -24,7 +24,7 @@ import { ListaVirtual, type Grupo } from './lista';
 import { agrupar, type Agrupar } from './grupos';
 import { aviso, menu, pedirTexto, type ItemMenu } from './ui';
 import { filtroVacio, type EstadoGit, type Proyecto, type Entrada, type Filtro, type Listado, type Orden, type Pestana, type Vista } from './tipos';
-import { $, $$, debounce, dentroDe, el, escapar, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
+import { $, $$, debounce, dentroDe, el, escapar, esZip, fmtFecha, fmtTam, icono, mismaRuta, nombreDe, nuevoId, padreDe, sep, tieneMiniatura, tipoLegible } from './util';
 
 const SIGUIENTE_VISTA: Record<Vista, Vista> = { lista: 'cuadricula', cuadricula: 'galeria', galeria: 'lista' };
 const ICONO_VISTA: Record<Vista, string> = { lista: '☰', cuadricula: '▦', galeria: '🖼' };
@@ -211,6 +211,8 @@ export class Panel {
       this.$<HTMLInputElement>('.buscar input').value = '';
       this.$('.b-limpiar').classList.add('oculto');
     }
+    // Lo que se calculaba para la carpeta anterior ya no sirve: soltarlo antes de leer la nueva.
+    if (cambio) void api.cancelarTamanos(t.id);
     t.ruta = ruta;
     try {
       await this.consultar({ forzar, animar: cambio || !conservarScroll, scroll: conservarScroll ? t.scroll : cambio ? 0 : undefined });
@@ -696,6 +698,26 @@ export class Panel {
     void this.enCola(() => api.eliminar(rutas));
   }
 
+  /** Comprime la selección en un .zip junto a ella. */
+  comprimir(): void {
+    const rutas = this.seleccion();
+    if (!rutas.length || this.tab.busqueda && new Set(rutas.map(padreDe)).size > 1) {
+      if (rutas.length) aviso('Para comprimir juntos, los elementos deben estar en la misma carpeta', true);
+      return;
+    }
+    void api.comprimir(rutas).then(
+      ([, zip]) => aviso(`Comprimiendo en «${nombreDe(zip)}»…`),
+      (e) => aviso(String(e), true),
+    );
+  }
+
+  /** Extrae los .zip seleccionados, cada uno en una carpeta nueva junto a él. */
+  extraer(): void {
+    const rutas = this.seleccion().filter(esZip);
+    if (!rutas.length) return aviso('Selecciona un archivo .zip para extraerlo', true);
+    void api.extraer(rutas).catch((e) => aviso(String(e), true));
+  }
+
   async nuevaCarpeta(): Promise<void> {
     if (this.tab.busqueda) return;
     const nombre = await pedirTexto('Nombre de la carpeta', 'Nueva carpeta');
@@ -779,6 +801,9 @@ export class Panel {
     if (this.tab.busqueda && una) items.push({ texto: 'Abrir ubicación', icono: '📂', accion: () => void this.ir(padreDe(una.ruta)) });
     items.push('-', { texto: 'Copiar', icono: '⧉', atajo: atajoDe('copiar'), accion: () => this.copiar(false) }, { texto: 'Cortar', icono: '✂', atajo: atajoDe('cortar'), accion: () => this.copiar(true) });
     if (una?.es_dir && estado.portapapeles) items.push({ texto: 'Pegar dentro', icono: '📋', accion: () => this.pegar(una.ruta) });
+    const zips = sel.filter((e) => !e.es_dir && esZip(e.ruta));
+    if (zips.length) items.push({ texto: zips.length === 1 ? 'Extraer aquí' : `Extraer ${zips.length} archivos aquí`, icono: '📤', atajo: atajoDe('extraer'), accion: () => this.extraer() });
+    items.push({ texto: una ? `Comprimir «${una.nombre}» en .zip` : `Comprimir ${sel.length} elementos en .zip`, icono: '🗜', atajo: atajoDe('comprimir'), accion: () => this.comprimir() });
     if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: atajoDe('renombrar'), accion: () => this.renombrar() });
     else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: atajoDe('renombrar'), accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
     items.push('-', { texto: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), accion: () => void abrirEnEditor(sel.map((e) => e.ruta)) });

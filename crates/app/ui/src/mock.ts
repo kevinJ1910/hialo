@@ -125,7 +125,7 @@ class Simulacion {
   }
 
   /** Simula una tarea en segundo plano con progreso. */
-  private tarea(tipo: 'copiar' | 'mover' | 'eliminar', n: number, carpetas: string[], fn: () => void): number {
+  private tarea(tipo: 'copiar' | 'mover' | 'eliminar' | 'comprimir' | 'extraer', n: number, carpetas: string[], fn: () => void): number {
     const id = this.idTarea++;
     const base = { id, tipo, elementos: n, error: null, carpetas: [] as string[] };
     const total = 3e8;
@@ -611,6 +611,34 @@ class Simulacion {
         if (d.hijos!.has(a.nombre)) throw 'Ya existe un elemento con ese nombre';
         this.anotar('crear carpeta', [a.dir], () => d.hijos!.set(a.nombre, carpeta({})));
         return unir(a.dir, a.nombre);
+      }
+      case 'comprimir': {
+        const rutas = a.rutas as string[];
+        const p = partes(rutas[0]), dir = 'C:\\' + p.slice(0, -1).join(S), d = nodo(dir)!;
+        const primero = p.at(-1)!, n0 = d.hijos!.get(primero);
+        const base = rutas.length > 1 ? p.at(-2) ?? 'Archivos' : n0?.dir ? primero : primero.replace(/\.[^.]*$/, '');
+        let nombre = `${base}.zip`;
+        for (let i = 2; d.hijos!.has(nombre); i++) nombre = `${base} (${i}).zip`;
+        const medir = (n?: Nodo): number => (!n ? 0 : n.dir ? [...n.hijos!.values()].reduce((s, h) => s + medir(h), 0) : n.tamano);
+        const tam = rutas.reduce((s, r) => s + medir(nodo(r)), 0);
+        const zip = unir(dir, nombre);
+        const id = this.tarea('comprimir', rutas.length, [dir], () =>
+          this.anotar(`comprimir «${nombre}»`, [dir], () => d.hijos!.set(nombre, archivo(Math.round(tam * 0.62), 0))));
+        return [id, zip];
+      }
+      case 'extraer': {
+        const ids: number[] = [];
+        for (const r of a.rutas as string[]) {
+          if (!/\.zip$/i.test(r)) throw `«${r.split(S).pop()}» no es un archivo .zip`;
+          const p = partes(r), dir = 'C:\\' + p.slice(0, -1).join(S), d = nodo(dir)!;
+          const base = p.at(-1)!.replace(/\.zip$/i, '');
+          let nombre = base;
+          for (let i = 2; d.hijos!.has(nombre); i++) nombre = `${base} (${i})`;
+          ids.push(this.tarea('extraer', 1, [dir], () =>
+            this.anotar(`extraer «${nombre}»`, [dir], () =>
+              d.hijos!.set(nombre, carpeta({ 'leeme.txt': archivo(1200, 0), 'datos.csv': archivo(48_000, 0), imagenes: carpeta({ 'portada.png': archivo(380_000, 0) }) })))));
+        }
+        return ids;
       }
       case 'eliminar': {
         const rutas = a.rutas as string[];

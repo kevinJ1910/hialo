@@ -114,7 +114,7 @@ export interface Avance {
 /** Estado de una operación en segundo plano (evento `tarea`). */
 export interface EstadoTarea {
   id: number;
-  tipo: 'copiar' | 'mover' | 'eliminar';
+  tipo: 'copiar' | 'mover' | 'eliminar' | 'comprimir' | 'extraer';
   fase: Fase;
   avance: Avance;
   elementos: number;

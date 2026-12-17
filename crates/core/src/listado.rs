@@ -137,19 +137,26 @@ pub fn leer_dir(ruta: &str) -> Resultado<Vec<Entrada>> {
 /// Convierte entradas de directorio en [`Entrada`]. En Windows `DirEntry::metadata` no hace una
 /// llamada extra al sistema; en Linux sí, por eso se hace en paralelo.
 fn entradas_de(lectura: &[fs::DirEntry]) -> Vec<Entrada> {
-    lectura
-        .par_iter()
-        .filter_map(|d| {
-            let p = d.path();
-            let meta = match d.metadata() {
-                Ok(m) if m.file_type().is_symlink() => fs::metadata(&p).unwrap_or(m),
-                Ok(m) => m,
-                Err(_) => return None,
-            };
-            Some(entrada_con_meta(&p, &meta))
-        })
-        .collect()
+    let una = |d: &fs::DirEntry| {
+        let p = d.path();
+        let meta = match d.metadata() {
+            Ok(m) if m.file_type().is_symlink() => fs::metadata(&p).unwrap_or(m),
+            Ok(m) => m,
+            Err(_) => return None,
+        };
+        Some(entrada_con_meta(&p, &meta))
+    };
+    // En una carpeta normal repartir el trabajo cuesta más que hacerlo: así una carpeta pequeña
+    // nunca espera a que haya hilos libres en el pool de rayon.
+    if lectura.len() < EN_PARALELO {
+        lectura.iter().filter_map(una).collect()
+    } else {
+        lectura.par_iter().filter_map(una).collect()
+    }
 }
+
+/// A partir de cuántas entradas se convierten en paralelo.
+const EN_PARALELO: usize = 1024;
 
 fn base_carpeta(ruta: &str, forzar: bool) -> Resultado<Arc<Vec<Entrada>>> {
     let clave = PathBuf::from(ruta);

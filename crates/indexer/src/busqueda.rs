@@ -26,7 +26,7 @@ where
         let q = texto.to_lowercase();
         let mut res = Vec::new();
         let mut ultimo = Instant::now();
-        let walker = jwalk::WalkDir::new(&raiz).skip_hidden(false).follow_links(false).min_depth(1);
+        let walker = jwalk::WalkDir::new(&raiz).skip_hidden(false).follow_links(false).min_depth(1).parallelism(crate::paralelismo());
         for e in walker.into_iter().flatten() {
             if cancelar.load(Ordering::Relaxed) {
                 return;
