@@ -44,6 +44,10 @@ export const api = {
   renombrar: (ruta: string, nuevo: string) => llamar<string>('renombrar', { ruta, nuevo }),
   crearCarpeta: (dir: string, nombre: string) => llamar<string>('crear_carpeta', { dir, nombre }),
   eliminar: (rutas: string[]) => llamar<number>('eliminar', { rutas }),
+  /** Comprime en un .zip nuevo junto a las rutas: devuelve [id de la tarea, ruta del zip]. */
+  comprimir: (rutas: string[]) => llamar<[number, string]>('comprimir', { rutas }),
+  /** Extrae cada .zip en una carpeta nueva junto a él: devuelve los ids de las tareas. */
+  extraer: (rutas: string[]) => llamar<number[]>('extraer', { rutas }),
   /** Búsqueda difusa en el índice de nombres de todo el equipo (paleta Ctrl+K). */
   buscarIndice: (texto: string, limite = 30) => llamar<Hallazgo[]>('buscar_indice', { texto, limite }),
   estadoIndice: () => llamar<EstadoIndice | null>('estado_indice'),

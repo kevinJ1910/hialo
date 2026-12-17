@@ -68,6 +68,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Arrastrar y soltar** entre carpetas, paneles, pestañas y el lateral, y también **desde otras aplicaciones**.
 - **Deshacer y rehacer** (Ctrl+Z / Ctrl+Y) para copiar, mover, renombrar, crear y eliminar. Eliminar va a la papelera y deshacerlo lo restaura.
 - **Operaciones en segundo plano** con progreso, pausa y cancelación.
+- **Comprimir y extraer `.zip`** desde el menú contextual (Alt+Z / Alt+X): comprime archivos y carpetas en un `.zip` junto a ellos y extrae cada `.zip` en una carpeta nueva. Nunca sobrescribe nada, y Ctrl+Z lo deshace.
 - **Etiquetas de color y colecciones**: un archivo puede estar en varias colecciones sin duplicarse, y las etiquetas lo siguen aunque lo muevas.
 - **Reglas automáticas** (por ejemplo, «los PDF de Descargas van a Documentos»), con simulación antes de aplicarlas.
 - **Duplicados**: los encuentra por contenido y te deja elegir qué copia conservar.
@@ -111,6 +112,7 @@ Hialo funciona sin conexión y no envía datos de uso. El índice de búsqueda, 
 | Ctrl+L / Ctrl+F | Escribir ruta / buscar |
 | Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir |
 | F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
+| Alt+Z / Alt+X | Comprimir en `.zip` / extraer `.zip` aquí |
 | Espacio / Alt+P | Vista rápida / panel de vista previa |
 | Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
 | Ctrl+K | Paleta de comandos |

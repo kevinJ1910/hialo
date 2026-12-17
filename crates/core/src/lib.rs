@@ -5,12 +5,13 @@
 
 pub mod boveda;
 pub mod cola;
+pub mod comprimir;
 pub mod config;
 pub mod control;
 pub mod duplicados;
 pub mod error;
-pub mod git;
 pub mod fondo;
+pub mod git;
 pub mod historial;
 pub mod listado;
 pub mod modelo;

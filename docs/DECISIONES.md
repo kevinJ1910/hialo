@@ -369,3 +369,18 @@ límite) y `jwalk` recorre en ese mismo pool. Además el listado de una carpeta 
 entradas) ya no usa rayon, el cálculo de tamaños revisa la cancelación también dentro de carpetas
 enormes, y la interfaz cancela el cálculo de la carpeta anterior en cuanto se navega a otra. Con todo
 ello, listar mientras se calcula `C:\` tarda 1 ms.
+
+## D-041 · Comprimir y extraer con `zip`, solo deflate y deflate64
+
+Se usa el crate `zip` (el más usado en Rust para este formato, licencia MIT) sin sus funciones por
+defecto: solo `deflate` con `zlib-rs` (Rust puro y rápido; ya estaba en el árbol), `deflate64` (el
+Explorador de Windows lo usa al comprimir archivos grandes) y `time` para guardar las fechas. Se
+dejan fuera bzip2, lzma, zstd, ppmd y el cifrado AES: casi ningún `.zip` los usa y cada uno añade
+código y tiempo de compilación. Un `.zip` con uno de esos métodos da un error claro («formato no
+admitido»). Se añade `time` con `local-offset` para escribir y leer las fechas en hora local, como el
+Explorador. Las dos operaciones van por la cola (progreso, pausa, cancelación) y siguen la regla de no
+destruir nada: escriben en un temporal oculto y solo al terminar le dan el nombre final, eligen un
+nombre libre en vez de sobrescribir, y quedan en el historial como `Accion::Crear`, que al deshacer
+manda lo creado a la papelera y al rehacer lo recupera. Al extraer se descartan las entradas con rutas
+absolutas o con `..` (ataque «zip slip»), y lo que ya va comprimido (fotos, vídeo, otros archivos
+comprimidos) se guarda sin volver a comprimirlo.

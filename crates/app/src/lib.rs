@@ -294,6 +294,30 @@ fn eliminar(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> u64 {
     cola.encolar(Trabajo::Eliminar { rutas: self::rutas(rutas) })
 }
 
+/// Comprime `rutas` en un `.zip` nuevo junto a ellas. Devuelve el id de la tarea y la ruta del zip.
+#[tauri::command]
+fn comprimir(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> Res<(u64, String)> {
+    let origenes = self::rutas(rutas);
+    let destino = hialo_core::comprimir::destino_zip(&origenes).map_err(texto)?;
+    let texto_destino = destino.to_string_lossy().into_owned();
+    Ok((cola.encolar(Trabajo::Comprimir { origenes, destino }), texto_destino))
+}
+
+/// Extrae cada `.zip` de `rutas` en una carpeta nueva junto a él. Devuelve los ids de las tareas.
+#[tauri::command]
+fn extraer(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -> Res<Vec<u64>> {
+    self::rutas(rutas)
+        .into_iter()
+        .map(|zip| {
+            if !hialo_core::comprimir::es_zip(&zip) {
+                return Err(format!("«{}» no es un archivo .zip", zip.display()));
+            }
+            let destino = hialo_core::comprimir::destino_extraccion(&zip).map_err(texto)?;
+            Ok(cola.encolar(Trabajo::Extraer { zip, destino }))
+        })
+        .collect()
+}
+
 #[tauri::command]
 async fn renombrar(cola: State<'_, Arc<Cola>>, ruta: String, nuevo: String) -> Res<String> {
     let cola = cola.inner().clone();
@@ -599,6 +623,8 @@ pub fn run() {
             renombrar,
             crear_carpeta,
             eliminar,
+            comprimir,
+            extraer,
             leer_texto,
             previa,
             analizar_uso,

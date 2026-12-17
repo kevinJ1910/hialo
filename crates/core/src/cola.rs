@@ -19,9 +19,27 @@ use std::time::{Duration, Instant};
 /// Trabajo que se puede encolar.
 #[derive(Debug, Clone)]
 pub enum Trabajo {
-    Copiar { origenes: Vec<PathBuf>, destino: PathBuf },
-    Mover { origenes: Vec<PathBuf>, destino: PathBuf },
-    Eliminar { rutas: Vec<PathBuf> },
+    Copiar {
+        origenes: Vec<PathBuf>,
+        destino: PathBuf,
+    },
+    Mover {
+        origenes: Vec<PathBuf>,
+        destino: PathBuf,
+    },
+    Eliminar {
+        rutas: Vec<PathBuf>,
+    },
+    /// Comprimir `origenes` en el `.zip` nuevo `destino`.
+    Comprimir {
+        origenes: Vec<PathBuf>,
+        destino: PathBuf,
+    },
+    /// Extraer `zip` en la carpeta nueva `destino`.
+    Extraer {
+        zip: PathBuf,
+        destino: PathBuf,
+    },
 }
 
 impl Trabajo {
@@ -30,6 +48,8 @@ impl Trabajo {
             Trabajo::Copiar { .. } => "copiar",
             Trabajo::Mover { .. } => "mover",
             Trabajo::Eliminar { .. } => "eliminar",
+            Trabajo::Comprimir { .. } => "comprimir",
+            Trabajo::Extraer { .. } => "extraer",
         }
     }
 
@@ -42,6 +62,7 @@ impl Trabajo {
                 v
             }
             Trabajo::Eliminar { rutas } => rutas.clone(),
+            Trabajo::Comprimir { destino, .. } | Trabajo::Extraer { destino, .. } => vec![destino.clone()],
         }
     }
 }
@@ -115,6 +136,8 @@ impl Cola {
         let elementos = match &trabajo {
             Trabajo::Copiar { origenes, .. } | Trabajo::Mover { origenes, .. } => origenes.len(),
             Trabajo::Eliminar { rutas } => rutas.len(),
+            Trabajo::Comprimir { origenes, .. } => origenes.len(),
+            Trabajo::Extraer { .. } => 1,
         };
         let tarea = Arc::new(Tarea {
             estado: Mutex::new(EstadoTarea {
@@ -167,9 +190,21 @@ impl Cola {
                 let hechas = if r.is_ok() { rutas.clone() } else { Vec::new() };
                 (r, Accion::Eliminar { rutas: hechas })
             }
+            Trabajo::Comprimir { origenes, destino } => {
+                let r = crate::comprimir::comprimir(origenes, destino, &tarea.control, &aviso);
+                (r, Accion::Crear { ruta: destino.clone(), que: "comprimir" })
+            }
+            Trabajo::Extraer { zip, destino } => {
+                let r = crate::comprimir::extraer(zip, destino, &tarea.control, &aviso);
+                (r, Accion::Crear { ruta: destino.clone(), que: "extraer" })
+            }
         };
         self.avisar_movimientos(&accion, false);
-        self.historial.lock().registrar(accion);
+        // Un zip o una extracción que no terminó no deja nada: no hay qué deshacer.
+        let sin_efecto = matches!(accion, Accion::Crear { .. }) && resultado.is_err();
+        if !sin_efecto {
+            self.historial.lock().registrar(accion);
+        }
 
         let final_ = {
             let mut e = tarea.estado.lock();
@@ -309,6 +344,42 @@ mod tests {
         assert!(!d.path().join("dest").join("a.txt").exists());
         cola.limpiar();
         assert!(cola.tareas().is_empty());
+    }
+
+    #[test]
+    fn comprime_extrae_y_deshace() {
+        let d = tempfile::tempdir().unwrap();
+        let fotos = d.path().join("Fotos");
+        fs::create_dir(&fotos).unwrap();
+        fs::write(fotos.join("a.txt"), "hola").unwrap();
+        let cola = Cola::new(Arc::new(PapeleraFalsa::new(&d.path().join("p"))), Arc::new(|_, _| {}));
+        let zip = d.path().join("Fotos.zip");
+        let id = cola.encolar(Trabajo::Comprimir { origenes: vec![fotos.clone()], destino: zip.clone() });
+        assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
+        assert!(zip.is_file());
+        assert_eq!(cola.resumen().deshacer.as_deref(), Some("comprimir «Fotos.zip»"));
+
+        let carpeta = d.path().join("Extraído");
+        let id = cola.encolar(Trabajo::Extraer { zip: zip.clone(), destino: carpeta.clone() });
+        assert_eq!(esperar(&cola, id).fase, Fase::Terminada);
+        assert_eq!(fs::read_to_string(carpeta.join("Fotos/a.txt")).unwrap(), "hola");
+
+        // Deshacer manda lo creado a la papelera (los originales no se tocan) y rehacer lo recupera.
+        cola.deshacer().unwrap();
+        assert!(!carpeta.exists());
+        cola.deshacer().unwrap();
+        assert!(!zip.exists());
+        assert!(fotos.join("a.txt").exists());
+        cola.rehacer().unwrap();
+        assert!(zip.is_file());
+
+        // Un zip roto falla sin dejar nada ni anotar nada en el historial.
+        let roto = d.path().join("roto.zip");
+        fs::write(&roto, "no es un zip").unwrap();
+        let id = cola.encolar(Trabajo::Extraer { zip: roto, destino: d.path().join("roto") });
+        assert_eq!(esperar(&cola, id).fase, Fase::Fallida);
+        assert!(!d.path().join("roto").exists());
+        assert_eq!(cola.resumen().deshacer.as_deref(), Some("comprimir «Fotos.zip»"));
     }
 
     #[test]

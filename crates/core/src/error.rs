@@ -36,6 +36,8 @@ pub enum Error {
     Git(String),
     #[error("{0}")]
     Boveda(String),
+    #[error("Archivo ZIP: {0}")]
+    Zip(String),
 }
 
 /// Mensaje en español para los errores de disco más comunes; el resto se muestra tal cual.

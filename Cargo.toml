@@ -33,6 +33,9 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 blake3 = "1.8"
 file-id = "0.2"
 regex = "1"
+# Comprimir y extraer .zip (D-041): solo deflate y deflate64, sin cifrado ni otros formatos.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "time"] }
+time = { version = "0.3", features = ["local-offset"] }
 git2 = { version = "0.21", default-features = false }
 portable-pty = "0.9"
 chacha20poly1305 = "0.11"
