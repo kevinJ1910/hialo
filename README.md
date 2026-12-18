@@ -78,7 +78,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Git**: rama, commits pendientes y estado de cada archivo en la lista, con diff rápido.
 - **Terminal integrada** (Ctrl+`) que sigue la carpeta que estás viendo.
 - **Limpieza de proyectos**: muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones, y los envía a la papelera.
-- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed o el que configures.
+- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Antigravity, Cursor, Windsurf, Zed o el que configures. Los encuentra aunque el instalador no los haya añadido al PATH.
 
 ### Proteger tus archivos
 - **Historial de versiones** por carpeta: cada cambio se guarda solo, con diff, restaurar y recuperar archivos borrados.
