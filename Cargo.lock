@@ -2425,14 +2425,17 @@ dependencies = [
  "portable-pty",
  "pulldown-cmark",
  "rayon",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "syntect",
  "tauri",
  "tauri-build",
  "tempfile",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "zeroize",
 ]
 

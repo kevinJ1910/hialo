@@ -22,6 +22,7 @@ import { cerrarRapida, iniciarPrevia, moverRapida, pintarPrevia, rapidaAbierta, 
 import { cerrarMenu, aviso } from './ui';
 import { modalAbierto } from './componentes/Dialogo';
 import { abrirDuplicados } from './componentes/Duplicados';
+import { buscarActualizaciones, iniciarActualizaciones } from './componentes/Actualizar';
 import { abrirEspacio, abrirEtiquetar, crearMarca, guardarEspacio, iniciarOrganizar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
 import { abrirRenombrado } from './componentes/Renombrar';
@@ -240,6 +241,7 @@ function acciones(): Accion[] {
   return [
     { nombre: 'Nueva pestaña', icono: '＋', atajo: atajoDe('nuevaPestana'), ejecutar: () => void p.nuevaPestana() },
     { nombre: 'Nueva carpeta', icono: '📁', atajo: atajoDe('nuevaCarpeta'), ejecutar: () => void p.nuevaCarpeta() },
+    { nombre: 'Buscar actualizaciones de Hialo', icono: '⟳', ejecutar: () => void buscarActualizaciones(false) },
     { nombre: 'Nueva ventana', icono: '⧠', atajo: atajoDe('nuevaVentana'), ejecutar: () => void api.nuevaVentana(p.ruta) },
     { nombre: 'Dividir a la derecha', icono: '◫', atajo: atajoDe('dividirDerecha'), ejecutar: () => dividirActivo('derecha') },
     { nombre: 'Dividir hacia abajo', icono: '⬓', atajo: atajoDe('dividirAbajo'), ejecutar: () => dividirActivo('abajo') },
@@ -309,6 +311,7 @@ async function arrancar(): Promise<void> {
   void refrescarPlugins();
   void refrescarIa();
   void iniciarHerramientas();
+  iniciarActualizaciones();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();
   void controlesVentana();

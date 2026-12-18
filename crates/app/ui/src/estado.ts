@@ -21,11 +21,14 @@ export interface Ajustes {
   vim: boolean;
   /** Colores propios de un tema importado (variables CSS validadas, ver temas.ts). */
   colores: Record<string, string> | null;
+  /** Buscar una versión nueva de Hialo al arrancar. */
+  buscarActualizaciones: boolean;
 }
 
 export const PREDETERMINADOS: Ajustes = {
   tema: 'oscuro', acento: '#6c7bff', superficie: 'grafito', radio: 12, densidad: 'normal', anim: true,
   tamanosCarpetas: true, miniaturas: true, ocultos: false, previa: false, vim: false, colores: null,
+  buscarActualizaciones: true,
 };
 
 const leer = <T>(k: string, def: T): T => {

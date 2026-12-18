@@ -375,6 +375,16 @@ class Simulacion {
         { programa: 'notepad', nombre: 'Bloc de notas', ruta: 'C:\\Windows\\notepad.exe' },
       ];
       case 'abrir_en_editor': this.ultimoEditor = a.rutas; return this.config.herramientas.editor === 'antigravity-ide' ? 'Antigravity IDE' : 'Visual Studio Code';
+      case 'buscar_actualizacion': return {
+        actual: __VERSION__, version: '0.6.0', disponible: true, pagina: 'https://github.com/kevinJ1910/hialo/releases/tag/v0.6.0',
+        fecha: new Date().toISOString(), tamano: 11_600_000,
+        notas: '## Novedades\n- **Actualizaciones** desde la propia app\n- Antigravity IDE en «Abrir en mi editor»\n\n## Correcciones\n- «Abrir en mi editor» encuentra los editores aunque no estén en el PATH',
+      };
+      case 'instalar_actualizacion': {
+        const avisar = a.progreso as (p: { hechos: number; total: number }) => void, total = 11_600_000;
+        for (let i = 1; i <= 10; i++) { await new Promise((r) => setTimeout(r, 120)); avisar({ hechos: (total * i) / 10, total }); }
+        return;
+      }
       case 'abrir_terminal': {
         // Terminal de eco: repite lo que se escribe.
         const id = ++this.sigTerminal;

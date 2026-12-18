@@ -320,3 +320,14 @@ export type ResultadoIa =
   | { tipo: 'plan'; resumen: string; movimientos: MovimientoIa[]; coste: number }
   | { tipo: 'nombres'; propuestas: PropuestaNombre[]; coste: number }
   | { tipo: 'resumen'; texto: string; coste: number };
+
+/** Resultado de buscar actualizaciones (ver actualizaciones.rs). */
+export interface Actualizacion {
+  actual: string;
+  version: string;
+  disponible: boolean;
+  notas: string;
+  pagina: string;
+  fecha: string | null;
+  tamano: number;
+}

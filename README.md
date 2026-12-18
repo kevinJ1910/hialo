@@ -89,6 +89,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Temas**: ocho temas listos (incluido alto contraste), modo oscuro, claro o del sistema, color de acento, superficies, redondeo de esquinas, densidad y animaciones. Exporta o importa tu tema como JSON.
 - **Atajos configurables** con aviso de conflictos y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
 - **Plugins** en WebAssembly aislado que añaden acciones al menú contextual. Consulta [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Actualizaciones desde la app**: Hialo avisa cuando hay una versión nueva y la instala con un clic (*Ajustes › Actualizaciones*), sin tener que ir a GitHub a descargarla.
 
 ### IA con Claude (opcional)
 Viene **apagada**. Si la activas, puedes preguntar en lenguaje natural sobre una carpeta («¿dónde están las facturas de 2024?»), pedir un plan para organizarla, nombres nuevos o el resumen de un archivo.

@@ -3,6 +3,7 @@
 //! Esta es la única crate que conoce Tauri. Los comandos solo traducen: validan la entrada, llaman a
 //! `hialo-core`, `hialo-indexer` o `hialo-platform` y devuelven el resultado a la interfaz.
 
+mod actualizaciones;
 mod herramientas;
 mod ia;
 mod miniaturas;
@@ -707,6 +708,8 @@ pub fn run() {
             ia::ia_descartar,
             ia::ia_enviar,
             ia::ia_aplicar_plan,
+            actualizaciones::buscar_actualizacion,
+            actualizaciones::instalar_actualizacion,
             nueva_ventana,
             leer_config,
             guardar_config,

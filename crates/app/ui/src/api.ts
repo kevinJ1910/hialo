@@ -1,5 +1,5 @@
 // Puente tipado con el núcleo en Rust. Fuera de Tauri (navegador) usa una simulación en memoria.
-import type { EnvioIa, EstadoIa, InfoPlugin, ManifiestoPlugin, MovimientoIa, ResultadoIa, ResultadoPlugin, TareaIa } from './tipos';
+import type { EnvioIa, EstadoIa, InfoPlugin, ManifiestoPlugin, MovimientoIa, ResultadoIa, ResultadoPlugin, TareaIa, Actualizacion } from './tipos';
 import type { Avance, AvanceVersiones, CarpetaVersionada, ContenidoBoveda, PerfilSync, PlanSync, ResumenSync, TextoVersion, Version } from './tipos';
 import type { AvanceProyectos, Config, DiffGit, Editor, EstadoGit, Proyecto, SeguirTerminal, Terminal } from './tipos';
 import type { Acceso, AvanceDuplicados, AvanceUso, ClaseMarca, Espacio, GrupoDuplicados, Marca, PasoRegla, PatronRenombrado, PropuestaNombre, Regla, Previa, VistaUso, Consulta, Deshecho, Entrada, EstadoIndice, EstadoTarea, Hallazgo, Historial, Listado, ProgresoBusqueda, TamanoCarpeta, Unidad } from './tipos';
@@ -38,6 +38,10 @@ export const api = {
   info: (ruta: string) => llamar<Entrada | null>('info', { ruta }),
   carpetaPadre: (ruta: string) => llamar<string | null>('carpeta_padre', { ruta }),
   abrir: (ruta: string) => llamar<void>('abrir', { ruta }),
+  buscarActualizacion: () => llamar<Actualizacion>('buscar_actualizacion'),
+  /** Descarga e instala la última versión; Hialo se cierra y el instalador lo vuelve a abrir. */
+  instalarActualizacion: (alAvanzar: (p: { hechos: number; total: number }) => void) =>
+    llamar<void>('instalar_actualizacion', { progreso: canal(alAvanzar) }),
   /** Copiar, mover y eliminar corren en segundo plano: devuelven el id de la tarea. */
   copiar: (origenes: string[], destino: string) => llamar<number>('copiar', { origenes, destino }),
   mover: (origenes: string[], destino: string) => llamar<number>('mover', { origenes, destino }),
