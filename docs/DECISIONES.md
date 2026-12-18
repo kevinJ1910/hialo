@@ -384,3 +384,20 @@ nombre libre en vez de sobrescribir, y quedan en el historial como `Accion::Crea
 manda lo creado a la papelera y al rehacer lo recupera. Al extraer se descartan las entradas con rutas
 absolutas o con `..` (ataque «zip slip»), y lo que ya va comprimido (fotos, vídeo, otros archivos
 comprimidos) se guarda sin volver a comprimirlo.
+
+## D-042 · Actualizaciones propias desde las Releases de GitHub, comprobadas con SHA-256
+
+Para actualizar sin ir a GitHub, Hialo consulta la API de releases (`/releases/latest`, que excluye
+borradores y versiones de prueba) y compara la etiqueta con su versión con `semver`. Si hay una más
+nueva, enseña las notas y, si el usuario acepta, descarga el instalador `…_x64-setup.exe` de esa
+release, comprueba su SHA-256 contra la huella que GitHub publica para cada archivo (`digest`) y lo
+ejecuta en modo pasivo (`/P /R`): solo muestra una barra de progreso, reemplaza los archivos y vuelve a
+abrir Hialo. Se descartó `tauri-plugin-updater` porque exige una clave privada de firma guardada como
+secreto del repositorio y un `latest.json` aparte; con la huella de GitHub no hay claves que custodiar
+y sirve para las releases que ya existen. La protección es la de HTTPS con certificados del sistema
+más la huella publicada: solo se aceptan descargas de `github.com/kevinJ1910/hialo/releases/download/`,
+el archivo se guarda con un nombre propio en la carpeta temporal y, si el tamaño o la huella no
+coinciden, se borra y no se ejecuta. La comprobación al arrancar (desactivable) espera unos segundos
+para no competir con la primera carpeta, falla en silencio sin red y no vuelve a ofrecer una versión
+que el usuario decidió omitir. Dependencias nuevas en la app: `ureq` (el mismo cliente HTTP que ya usa
+`hialo-ai`), `sha2` y `semver` (ya estaban en el árbol).

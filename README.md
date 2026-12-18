@@ -78,7 +78,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Git**: rama, commits pendientes y estado de cada archivo en la lista, con diff rápido.
 - **Terminal integrada** (Ctrl+`) que sigue la carpeta que estás viendo.
 - **Limpieza de proyectos**: muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones, y los envía a la papelera.
-- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Cursor, Zed o el que configures.
+- **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Antigravity, Cursor, Windsurf, Zed o el que configures. Los encuentra aunque el instalador no los haya añadido al PATH.
 
 ### Proteger tus archivos
 - **Historial de versiones** por carpeta: cada cambio se guarda solo, con diff, restaurar y recuperar archivos borrados.
@@ -89,6 +89,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Temas**: ocho temas listos (incluido alto contraste), modo oscuro, claro o del sistema, color de acento, superficies, redondeo de esquinas, densidad y animaciones. Exporta o importa tu tema como JSON.
 - **Atajos configurables** con aviso de conflictos y **modo Vim** opcional (`j/k`, `gg`, `yy`, `dd`, `p`…).
 - **Plugins** en WebAssembly aislado que añaden acciones al menú contextual. Consulta [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Actualizaciones desde la app**: Hialo avisa cuando hay una versión nueva y la instala con un clic (*Ajustes › Actualizaciones*), sin tener que ir a GitHub a descargarla.
 
 ### IA con Claude (opcional)
 Viene **apagada**. Si la activas, puedes preguntar en lenguaje natural sobre una carpeta («¿dónde están las facturas de 2024?»), pedir un plan para organizarla, nombres nuevos o el resumen de un archivo.

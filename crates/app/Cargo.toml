@@ -34,6 +34,10 @@ syntect.workspace = true
 notify.workspace = true
 portable-pty.workspace = true
 zeroize.workspace = true
+# Actualizaciones (D-042): consultar GitHub, comprobar el SHA-256 del instalador y comparar versiones.
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
+sha2 = "0.10"
+semver = "1"
 
 [dev-dependencies]
 tempfile.workspace = true

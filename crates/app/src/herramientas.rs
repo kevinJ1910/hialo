@@ -132,23 +132,94 @@ pub async fn limpiar_proyectos(cola: State<'_, Arc<Cola>>, rutas: Vec<String>) -
 
 // ------------------------------------------------------------------------------- abrir en editor
 
-/// Editores conocidos, en orden de preferencia, con su nombre visible.
-const EDITORES: &[(&str, &str)] = &[
-    ("code", "Visual Studio Code"),
-    ("cursor", "Cursor"),
-    ("codium", "VSCodium"),
-    ("zed", "Zed"),
-    ("subl", "Sublime Text"),
-    ("notepad++", "Notepad++"),
-    ("idea64", "IntelliJ IDEA"),
-    ("idea", "IntelliJ IDEA"),
-    ("gedit", "gedit"),
-    ("kate", "Kate"),
-    ("notepad", "Bloc de notas"),
+/// Un editor conocido: programa (como se guarda en la configuración y se busca en el PATH), nombre
+/// visible y dónde suele instalarse en Windows (carpeta base y ruta del ejecutable dentro de ella).
+struct Conocido {
+    programa: &'static str,
+    nombre: &'static str,
+    instalado: &'static [(Base, &'static str)],
+}
+
+#[derive(Clone, Copy)]
+enum Base {
+    /// `%LOCALAPPDATA%\Programs`, donde instalan los instaladores «para el usuario».
+    Programas,
+    /// `%ProgramFiles%`.
+    ArchivosPrograma,
+}
+
+/// Editores conocidos, en orden de preferencia.
+const EDITORES: &[Conocido] = &[
+    Conocido {
+        programa: "code",
+        nombre: "Visual Studio Code",
+        instalado: &[(Base::Programas, r"Microsoft VS Code\Code.exe"), (Base::ArchivosPrograma, r"Microsoft VS Code\Code.exe")],
+    },
+    Conocido {
+        programa: "antigravity-ide",
+        nombre: "Antigravity IDE",
+        instalado: &[(Base::Programas, r"Antigravity IDE\Antigravity IDE.exe")],
+    },
+    Conocido { programa: "antigravity", nombre: "Antigravity", instalado: &[(Base::Programas, r"Antigravity\Antigravity.exe")] },
+    Conocido { programa: "cursor", nombre: "Cursor", instalado: &[(Base::Programas, r"cursor\Cursor.exe")] },
+    Conocido { programa: "windsurf", nombre: "Windsurf", instalado: &[(Base::Programas, r"Windsurf\Windsurf.exe")] },
+    Conocido { programa: "trae", nombre: "Trae", instalado: &[(Base::Programas, r"Trae\Trae.exe")] },
+    Conocido {
+        programa: "code-insiders",
+        nombre: "VS Code Insiders",
+        instalado: &[
+            (Base::Programas, r"Microsoft VS Code Insiders\Code - Insiders.exe"),
+            (Base::ArchivosPrograma, r"Microsoft VS Code Insiders\Code - Insiders.exe"),
+        ],
+    },
+    Conocido {
+        programa: "codium",
+        nombre: "VSCodium",
+        instalado: &[(Base::Programas, r"VSCodium\VSCodium.exe"), (Base::ArchivosPrograma, r"VSCodium\VSCodium.exe")],
+    },
+    Conocido { programa: "zed", nombre: "Zed", instalado: &[(Base::Programas, r"Zed\Zed.exe")] },
+    Conocido {
+        programa: "subl",
+        nombre: "Sublime Text",
+        instalado: &[
+            (Base::ArchivosPrograma, r"Sublime Text\sublime_text.exe"),
+            (Base::ArchivosPrograma, r"Sublime Text 3\sublime_text.exe"),
+        ],
+    },
+    Conocido { programa: "notepad++", nombre: "Notepad++", instalado: &[(Base::ArchivosPrograma, r"Notepad++\notepad++.exe")] },
+    Conocido { programa: "idea64", nombre: "IntelliJ IDEA", instalado: &[] },
+    Conocido { programa: "idea", nombre: "IntelliJ IDEA", instalado: &[] },
+    Conocido { programa: "gedit", nombre: "gedit", instalado: &[] },
+    Conocido { programa: "kate", nombre: "Kate", instalado: &[] },
+    Conocido { programa: "notepad", nombre: "Bloc de notas", instalado: &[] },
 ];
 
-/// Busca un programa por nombre en el PATH (en Windows probando las extensiones de PATHEXT, porque
-/// `code` es en realidad `code.cmd`). Una ruta completa se acepta si existe.
+fn base(b: Base) -> Option<PathBuf> {
+    match b {
+        Base::Programas => std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs")),
+        Base::ArchivosPrograma => std::env::var_os("ProgramFiles").map(PathBuf::from),
+    }
+}
+
+/// Dónde está `programa`: primero su ejecutable en las carpetas de instalación conocidas (así se
+/// encuentra aunque el instalador no lo haya añadido al PATH, y se lanza el `.exe` y no un script
+/// `.cmd`), y si no, en el PATH.
+fn localizar(programa: &str) -> Option<PathBuf> {
+    let conocido = EDITORES.iter().find(|e| e.programa.eq_ignore_ascii_case(programa));
+    if cfg!(windows) {
+        if let Some(c) = conocido {
+            let instalado = c.instalado.iter().filter_map(|(b, r)| Some(base(*b)?.join(r))).find(|p| p.is_file());
+            if instalado.is_some() {
+                return instalado;
+            }
+        }
+    }
+    buscar_programa(programa)
+}
+
+/// Busca un programa por nombre en el PATH. En Windows prueba las extensiones de PATHEXT (`code` es
+/// en realidad `code.cmd`) y nunca el nombre sin extensión: junto a `code.cmd` hay un script de bash
+/// llamado `code` que Windows no puede ejecutar. Una ruta completa se acepta si existe.
 fn buscar_programa(nombre: &str) -> Option<PathBuf> {
     let p = Path::new(nombre);
     if p.is_absolute() {
@@ -159,20 +230,21 @@ fn buscar_programa(nombre: &str) -> Option<PathBuf> {
     }
     let extensiones: Vec<String> = if cfg!(windows) {
         let pe = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-        std::iter::once(String::new()).chain(pe.split(';').filter(|e| !e.is_empty()).map(str::to_lowercase)).collect()
+        let mut v: Vec<String> = pe.split(';').filter(|e| !e.is_empty()).map(str::to_lowercase).collect();
+        // «notepad.exe» escrito con su extensión también vale.
+        if p.extension().is_some_and(|e| v.iter().any(|x| x.trim_start_matches('.').eq_ignore_ascii_case(&e.to_string_lossy()))) {
+            v.insert(0, String::new());
+        }
+        v
     } else {
         vec![String::new()]
     };
     let path = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path) {
-        for ext in &extensiones {
-            let c = dir.join(format!("{nombre}{ext}"));
-            if c.is_file() {
-                return Some(c);
-            }
-        }
-    }
-    None
+    buscar_en(std::env::split_paths(&path), nombre, &extensiones)
+}
+
+fn buscar_en(dirs: impl IntoIterator<Item = PathBuf>, nombre: &str, extensiones: &[String]) -> Option<PathBuf> {
+    dirs.into_iter().find_map(|dir| extensiones.iter().map(|ext| dir.join(format!("{nombre}{ext}"))).find(|c| c.is_file()))
 }
 
 #[derive(Serialize)]
@@ -185,11 +257,18 @@ pub struct Editor {
 #[tauri::command]
 pub async fn editores() -> Res<Vec<Editor>> {
     bloqueante(|| {
+        let mut vistos = std::collections::HashSet::new();
         Ok(EDITORES
             .iter()
-            .filter(|(p, _)| !(cfg!(windows) && matches!(*p, "gedit" | "kate")))
-            .filter_map(|(p, n)| {
-                Some(Editor { programa: p.to_string(), nombre: n.to_string(), ruta: buscar_programa(p)?.display().to_string() })
+            .filter(|e| !(cfg!(windows) && matches!(e.programa, "gedit" | "kate")))
+            .filter_map(|e| {
+                let ruta = localizar(e.programa)?;
+                // IntelliJ aparece una vez aunque estén idea e idea64.
+                vistos.insert(e.nombre).then(|| Editor {
+                    programa: e.programa.to_string(),
+                    nombre: e.nombre.to_string(),
+                    ruta: ruta.display().to_string(),
+                })
             })
             .collect())
     })
@@ -228,10 +307,11 @@ pub async fn abrir_en_editor(estado: State<'_, Estado>, rutas: Vec<String>) -> R
         let programa = if h.editor.trim().is_empty() {
             EDITORES
                 .iter()
-                .find_map(|(p, _)| buscar_programa(p))
+                .find_map(|e| localizar(e.programa))
                 .ok_or("No se encontró ningún editor. Elige uno en Ajustes › Herramientas.")?
         } else {
-            buscar_programa(h.editor.trim()).ok_or_else(|| format!("No se encontró el editor «{}»", h.editor.trim()))?
+            localizar(h.editor.trim())
+                .ok_or_else(|| format!("No se encontró el editor «{}». Elige otro en Ajustes › Herramientas.", h.editor.trim()))?
         };
         for r in &rutas {
             let p = ruta_absoluta(r)?;
@@ -254,9 +334,23 @@ pub async fn abrir_en_editor(estado: State<'_, Estado>, rutas: Vec<String>) -> R
             }
             c.spawn().map_err(|e| format!("No se pudo abrir el editor: {e}"))?;
         }
-        Ok(programa.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+        Ok(nombre_visible(&programa))
     })
     .await
+}
+
+/// Nombre para el aviso «Abierto en …»: el del editor conocido si se reconoce el ejecutable.
+fn nombre_visible(programa: &Path) -> String {
+    let tallo = programa.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let archivo = programa.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    EDITORES
+        .iter()
+        .find(|e| {
+            e.programa.eq_ignore_ascii_case(&tallo)
+                || e.instalado.iter().any(|(_, r)| r.rsplit('\\').next().is_some_and(|f| f.eq_ignore_ascii_case(&archivo)))
+        })
+        .map(|e| e.nombre.to_string())
+        .unwrap_or(tallo)
 }
 
 // ---------------------------------------------------------------------------- terminal integrada
@@ -479,6 +573,25 @@ mod tests {
         assert_eq!(orden_cd(Interprete::Fish, r"/a\b'c").unwrap(), "\u{15}cd '/a\\\\b\\'c'\r");
         assert_eq!(orden_cd(Interprete::Posix, "/tmp/a\nrm -rf ~"), None);
         assert_eq!(orden_cd(Interprete::Otro, "/tmp"), None);
+    }
+
+    #[test]
+    fn no_elige_el_script_sin_extension() {
+        let d = tempfile::tempdir().unwrap();
+        // Como en la carpeta bin de VS Code: un script de bash «code» y el lanzador «code.cmd».
+        std::fs::write(d.path().join("code"), "#!/usr/bin/env sh").unwrap();
+        std::fs::write(d.path().join("code.cmd"), "@echo off").unwrap();
+        let ext = [".exe".to_string(), ".cmd".to_string()];
+        assert_eq!(buscar_en([d.path().to_path_buf()], "code", &ext), Some(d.path().join("code.cmd")));
+        assert_eq!(buscar_en([d.path().to_path_buf()], "zed", &ext), None);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn nombre_del_editor_por_su_ejecutable() {
+        assert_eq!(nombre_visible(Path::new(r"C:\x\Antigravity IDE\Antigravity IDE.exe")), "Antigravity IDE");
+        assert_eq!(nombre_visible(Path::new(r"C:\x\bin\code.cmd")), "Visual Studio Code");
+        assert_eq!(nombre_visible(Path::new(r"C:\x\raro.exe")), "raro");
     }
 
     #[test]
