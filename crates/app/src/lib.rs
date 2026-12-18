@@ -7,6 +7,7 @@ mod actualizaciones;
 mod herramientas;
 mod ia;
 mod miniaturas;
+mod office;
 mod organizar;
 mod plugins;
 mod previa;

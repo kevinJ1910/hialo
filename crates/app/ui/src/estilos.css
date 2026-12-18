@@ -404,6 +404,19 @@ input[type='color'] { width: 100%; height: 28px; border: 1px solid var(--borde);
 .c-md table { border-collapse: collapse; }
 .c-md th, .c-md td { border: 1px solid var(--borde); padding: 4px 8px; }
 .c-md hr { border: 0; border-top: 1px solid var(--borde); }
+/* Word: un poco más de aire, como una página. */
+.c-word { font-size: 13.5px; line-height: 1.6; }
+.c-word table { width: 100%; }
+/* Excel: una tabla por hoja con letras de columna y números de fila. */
+.c-hoja { display: flex; flex-direction: column; gap: 14px; max-height: 340px; overflow: auto; user-select: text; }
+.c-hoja h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--texto2); font-weight: 600; }
+.c-hoja .tabla-hoja { overflow: auto; border: 1px solid var(--borde); border-radius: calc(var(--radio) - 4px); }
+.c-hoja table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.c-hoja th, .c-hoja td { border: 1px solid var(--borde); padding: 3px 8px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.c-hoja th { position: sticky; top: 0; background: var(--sup3); color: var(--texto2); font-weight: 500; text-align: center; }
+.c-hoja tbody th { position: sticky; left: 0; }
+.c-hoja td { background: var(--sup2); }
+.c-hoja td.num { text-align: right; }
 /* Resaltado de sintaxis: clases de syntect con prefijo s-. */
 .c-codigo .s-comment { color: var(--texto2); font-style: italic; }
 .c-codigo .s-string { color: #7fc77a; }

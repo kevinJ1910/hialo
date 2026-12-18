@@ -156,7 +156,7 @@ export interface EstadoIndice {
 
 /** Vista previa de un documento generada en Rust (HTML ya saneado). */
 export interface Previa {
-  tipo: 'markdown' | 'codigo' | 'texto';
+  tipo: 'markdown' | 'codigo' | 'texto' | 'word' | 'hoja';
   html: string;
   lenguaje: string | null;
   truncado: boolean;

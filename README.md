@@ -66,7 +66,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Paleta de comandos** (Ctrl+K) para hacer cualquier cosa desde el teclado.
 
 ### Ver
-- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
+- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio): imágenes, PDF, documentos de Word (.docx), hojas de Excel (.xlsx), Markdown, código con resaltado de sintaxis, audio y video.
 - **Galería** de miniaturas grandes.
 - **Mapa de uso de disco** (Ctrl+Shift+M) para ver qué ocupa más y enviarlo a la papelera desde ahí.
 
@@ -117,7 +117,7 @@ Hialo funciona sin conexión y no envía datos de uso. El índice de búsqueda, 
 | Ctrl+\\ / Ctrl+Shift+\\ | Dividir a la derecha / abajo |
 | Ctrl+N | Ventana nueva |
 | Ctrl+L / Ctrl+F | Escribir ruta / buscar |
-| Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir |
+| Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir (también con los botones laterales del ratón) |
 | F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
 | Alt+Z / Alt+X | Comprimir en `.zip` / extraer `.zip` aquí |
 | Espacio / Alt+P | Vista rápida / panel de vista previa |

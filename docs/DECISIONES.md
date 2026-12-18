@@ -401,3 +401,15 @@ coinciden, se borra y no se ejecuta. La comprobación al arrancar (desactivable)
 para no competir con la primera carpeta, falla en silencio sin red y no vuelve a ofrecer una versión
 que el usuario decidió omitir. Dependencias nuevas en la app: `ureq` (el mismo cliente HTTP que ya usa
 `hialo-ai`), `sha2` y `semver` (ya estaban en el árbol).
+
+## D-043 · Vista previa de Word y Excel leyendo su XML
+
+Los `.docx` y `.xlsx` son un `.zip` con XML. Para previsualizarlos, Hialo lee `word/document.xml` (o el
+libro, sus relaciones, los textos compartidos y cada hoja) con `quick-xml`, que ya estaba en el árbol de
+dependencias, y genera su propio HTML: títulos, negrita, cursiva, listas y tablas en Word; una tabla
+por hoja, con letras de columna y números de fila, en Excel. Todo el texto se escapa, como en el resto
+de la vista previa, así que nada del archivo llega a la ventana como HTML. Cada parte se descomprime
+hasta 24 MB como mucho y la vista se corta a 8 hojas, 300 filas y 40 columnas, para que un archivo
+enorme o una bomba de compresión no bloqueen la app. Se descartó `calamine` porque solo resolvía Excel y
+añadía más código del necesario; las fechas y los formatos numéricos de Excel se muestran como valores
+sin formato.

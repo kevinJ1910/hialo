@@ -38,6 +38,9 @@ zeroize.workspace = true
 ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
 sha2 = "0.10"
 semver = "1"
+# Vista previa de Word y Excel (D-043): leer el XML de dentro del .zip.
+quick-xml = "0.42"
+zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

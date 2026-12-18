@@ -26,6 +26,10 @@ pub enum Tipo {
     Markdown,
     Codigo,
     Texto,
+    /// Documento de Word, como HTML de texto con formato.
+    Word,
+    /// Libro de Excel, una tabla por hoja.
+    Hoja,
 }
 
 #[derive(Debug, Serialize)]
@@ -40,9 +44,13 @@ pub struct Previa {
 }
 
 pub fn generar(ruta: &Path) -> Result<Previa, String> {
+    let ext = ruta.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if matches!(ext.as_str(), "docx" | "xlsx" | "xlsm") {
+        let (tipo, d) = if ext == "docx" { (Tipo::Word, crate::office::docx(ruta)?) } else { (Tipo::Hoja, crate::office::xlsx(ruta)?) };
+        return Ok(Previa { tipo, html: d.html, lenguaje: Some(d.descripcion), truncado: d.truncado });
+    }
     let texto = operaciones::leer_texto(&ruta.to_string_lossy(), MAX_BYTES).map_err(|e| e.to_string())?;
     let truncado = std::fs::metadata(ruta).map(|m| m.len() as usize > MAX_BYTES).unwrap_or(false);
-    let ext = ruta.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if matches!(ext.as_str(), "md" | "markdown" | "mdx") {
         return Ok(Previa { tipo: Tipo::Markdown, html: markdown(&texto), lenguaje: Some("Markdown".into()), truncado });
     }
