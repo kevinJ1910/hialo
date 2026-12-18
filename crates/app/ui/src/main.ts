@@ -23,6 +23,7 @@ import { cerrarMenu, aviso } from './ui';
 import { modalAbierto } from './componentes/Dialogo';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { buscarActualizaciones, iniciarActualizaciones } from './componentes/Actualizar';
+import { iniciarRaton } from './raton';
 import { abrirEspacio, abrirEtiquetar, crearMarca, guardarEspacio, iniciarOrganizar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
 import { abrirRenombrado } from './componentes/Renombrar';
@@ -312,6 +313,7 @@ async function arrancar(): Promise<void> {
   void refrescarIa();
   void iniciarHerramientas();
   iniciarActualizaciones();
+  iniciarRaton();
   $('#b-mapa').onclick = () => estado.activo && void abrirMapaUso(estado.activo.ruta);
   void refrescarHistorial();
   void controlesVentana();
