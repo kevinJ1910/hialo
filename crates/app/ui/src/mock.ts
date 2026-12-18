@@ -368,8 +368,13 @@ class Simulacion {
       }
       case 'cancelar_proyectos': return;
       case 'limpiar_proyectos': return this.invocar('eliminar', { rutas: a.rutas });
-      case 'editores': return [{ programa: 'code', nombre: 'Visual Studio Code', ruta: 'C:\\Programas\\code.cmd' }, { programa: 'notepad', nombre: 'Bloc de notas', ruta: 'C:\\Windows\\notepad.exe' }];
-      case 'abrir_en_editor': this.ultimoEditor = a.rutas; return 'code';
+      case 'editores': return [
+        { programa: 'code', nombre: 'Visual Studio Code', ruta: 'C:\\Usuarios\\usuario\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe' },
+        { programa: 'antigravity-ide', nombre: 'Antigravity IDE', ruta: 'C:\\Usuarios\\usuario\\AppData\\Local\\Programs\\Antigravity IDE\\Antigravity IDE.exe' },
+        { programa: 'cursor', nombre: 'Cursor', ruta: 'C:\\Usuarios\\usuario\\AppData\\Local\\Programs\\cursor\\Cursor.exe' },
+        { programa: 'notepad', nombre: 'Bloc de notas', ruta: 'C:\\Windows\\notepad.exe' },
+      ];
+      case 'abrir_en_editor': this.ultimoEditor = a.rutas; return this.config.herramientas.editor === 'antigravity-ide' ? 'Antigravity IDE' : 'Visual Studio Code';
       case 'abrir_terminal': {
         // Terminal de eco: repite lo que se escribe.
         const id = ++this.sigTerminal;

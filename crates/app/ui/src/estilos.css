@@ -732,3 +732,18 @@ pre.diff .d-cab { color: var(--texto2); font-weight: 600; }
 .envio-ia-mensaje, .plan-ia, .cifras-ia, .campo-ia { flex: none; }
 .modal-cuerpo > .nota + .nota, .modal-cuerpo > p { margin: 0; }
 .plan-ia .motivo { color: var(--texto2); }
+
+/* Ajustes › Herramientas: tarjetas de editor (mismo diseño que los temas) y campos de texto. */
+.grupo-ajuste { margin-bottom: 16px; }
+.etq-ajuste { display: block; color: var(--texto2); font-size: 12.5px; }
+.editores { grid-template-columns: minmax(0, 1fr); }
+.editores button { min-width: 0; min-height: 34px; }
+.editores button i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--c); box-shadow: none; color: #fff; font: 700 9px/1 inherit; font-style: normal; letter-spacing: -0.02em; }
+.editores button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editores button small { display: block; color: var(--texto2); font-size: 10.5px; }
+.ajustes .campo { display: block; width: 100%; margin-top: 6px; padding: 8px 11px; border-radius: calc(var(--radio) * 0.7); border: 1px solid var(--borde); background: var(--sup2); color: var(--texto); font-size: 12.5px; outline: none; transition: border-color var(--dur), box-shadow var(--dur); }
+.ajustes .campo::placeholder { color: var(--texto2); opacity: 0.7; }
+.ajustes .campo:hover { border-color: color-mix(in srgb, var(--acento) 35%, var(--borde)); }
+.ajustes .campo:focus { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-suave); }
+.ajustes .campo.oculto { display: none; }
+

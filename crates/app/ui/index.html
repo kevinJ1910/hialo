@@ -78,15 +78,16 @@
         <h3 class="sub-ajustes">Plugins</h3>
         <button id="s-plugins" class="boton-sec">Gestionar plugins…</button>
         <h3 class="sub-ajustes">Herramientas</h3>
-        <label>Editor para «Abrir en mi editor»
-          <select id="s-editor"></select>
-          <input id="s-editor-otro" class="oculto" placeholder="Programa o ruta completa" spellcheck="false">
-        </label>
+        <div class="grupo-ajuste">
+          <span class="etq-ajuste">Editor para «Abrir en mi editor»</span>
+          <div class="temas editores" id="s-editores" role="radiogroup" aria-label="Editor"></div>
+          <input id="s-editor-otro" class="campo oculto" placeholder="Programa o ruta completa del editor" spellcheck="false">
+        </div>
         <label>Argumentos <small>({ruta} = el archivo o carpeta)</small>
-          <input id="s-editor-args" placeholder="{ruta}" spellcheck="false">
+          <input id="s-editor-args" class="campo" placeholder="{ruta}" spellcheck="false">
         </label>
         <label>Intérprete de la terminal
-          <input id="s-terminal" placeholder="Automático (PowerShell 7, Windows PowerShell o $SHELL)" spellcheck="false">
+          <input id="s-terminal" class="campo" placeholder="Automático (PowerShell 7 o Windows PowerShell)" spellcheck="false">
         </label>
         <label class="interruptor"><input type="checkbox" id="s-seguir"><span></span>La terminal sigue la carpeta</label>
       </aside>

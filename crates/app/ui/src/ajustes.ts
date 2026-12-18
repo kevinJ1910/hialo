@@ -1,7 +1,7 @@
 // Panel de personalización: tema, color de acento, superficie, redondeo, densidad y comportamiento.
 import { bus, estado, guardarAjustes, PREDETERMINADOS, type Ajustes } from './estado';
 import { api } from './api';
-import type { Config } from './tipos';
+import type { Config, Editor } from './tipos';
 import { aviso } from './ui';
 import { $, $$, escapar } from './util';
 import { aplicarTema, exportarTema, temaActivo, TEMAS, validarTema, VARIABLES } from './temas';
@@ -144,26 +144,37 @@ export async function iniciarHerramientas(): Promise<void> {
   } catch {
     return;
   }
-  const editores = await api.editores().catch(() => []);
-  const sel = $<HTMLSelectElement>('#s-editor'), otro = $<HTMLInputElement>('#s-editor-otro');
+  const editores = await api.editores().catch(() => [] as Editor[]);
+  const cont = $('#s-editores'), otro = $<HTMLInputElement>('#s-editor-otro');
   const args = $<HTMLInputElement>('#s-editor-args'), term = $<HTMLInputElement>('#s-terminal'), seguir = $<HTMLInputElement>('#s-seguir');
   const h = config.herramientas;
-  const conocido = !h.editor || editores.some((e) => e.programa === h.editor);
-  sel.innerHTML =
-    `<option value="">Automático${editores[0] ? ` (${escapar(editores[0].nombre)})` : ''}</option>` +
-    editores.map((e) => `<option value="${escapar(e.programa)}" title="${escapar(e.ruta)}">${escapar(e.nombre)}</option>`).join('') +
-    '<option value="*">Otro…</option>';
-  sel.value = conocido ? h.editor : '*';
-  otro.value = conocido ? '' : h.editor;
-  otro.classList.toggle('oculto', conocido);
+  // Elegido: '' = automático, '*' = otro programa, o el programa de un editor detectado.
+  let elegido = !h.editor ? '' : editores.some((e) => e.programa === h.editor) ? h.editor : '*';
+  otro.value = elegido === '*' ? h.editor : '';
   args.value = unirArgumentos(h.argumentos);
   term.value = h.terminal;
   seguir.checked = h.seguir_carpeta;
 
+  const tarjeta = (valor: string, nombre: string, inicial: string, color: string, detalle: string, titulo = '') =>
+    `<button type="button" role="radio" data-v="${escapar(valor)}" title="${escapar(titulo)}"><i style="--c:${color}">${escapar(inicial)}</i><span>${escapar(nombre)}<small>${escapar(detalle)}</small></span></button>`;
+  const pintarEditores = () => {
+    cont.innerHTML =
+      tarjeta('', 'Automático', '✦', 'var(--acento)', editores[0] ? editores[0].nombre : 'Ninguno detectado') +
+      editores.map((e) => tarjeta(e.programa, e.nombre, inicialEditor(e.nombre), colorEditor(e.programa), 'Instalado', e.ruta)).join('') +
+      tarjeta('*', 'Otro…', '⋯', '#6b7280', 'Elegir programa');
+    cont.querySelectorAll<HTMLElement>('button').forEach((b) => {
+      const on = b.dataset.v === elegido;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    otro.classList.toggle('oculto', elegido !== '*');
+  };
+  pintarEditores();
+
   const guardar = async () => {
     const c = await api.leerConfig();
     c.herramientas = {
-      editor: sel.value === '*' ? otro.value.trim() : sel.value,
+      editor: elegido === '*' ? otro.value.trim() : elegido,
       argumentos: partirArgumentos(args.value.trim() || '{ruta}'),
       terminal: term.value.trim(),
       seguir_carpeta: seguir.checked,
@@ -174,11 +185,27 @@ export async function iniciarHerramientas(): Promise<void> {
       aviso(String(e), true);
     }
   };
-  sel.onchange = () => {
-    otro.classList.toggle('oculto', sel.value !== '*');
-    if (sel.value === '*') otro.focus();
-    void guardar();
+  cont.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-v]');
+    if (!b) return;
+    elegido = b.dataset.v ?? '';
+    pintarEditores();
+    if (elegido === '*') otro.focus();
+    if (elegido !== '*' || otro.value.trim()) void guardar();
   };
   for (const i of [otro, args, term]) i.onchange = () => void guardar();
   seguir.onchange = () => void guardar();
+}
+
+/** Colores de marca de los editores conocidos, para la inicial de su tarjeta. */
+const COLORES_EDITOR: Record<string, string> = {
+  code: '#2f80ed', 'code-insiders': '#24bfa5', antigravity: '#4285f4', 'antigravity-ide': '#7b61ff', cursor: '#3a3a3a', windsurf: '#09b6a2',
+  trae: '#ff4b4b', codium: '#2f8fd8', zed: '#5b8def', subl: '#ff9800', 'notepad++': '#7cb342', idea64: '#fe2857', idea: '#fe2857', notepad: '#5a7fa8',
+};
+const colorEditor = (programa: string): string => COLORES_EDITOR[programa] ?? '#6b7280';
+/** «Visual Studio Code» → «VS»; «Antigravity IDE» → «AI»; «Zed» → «Ze». */
+function inicialEditor(nombre: string): string {
+  const p = nombre.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean);
+  if (nombre.startsWith('Visual Studio')) return 'VS';
+  return p.length > 1 ? (p[0][0] + p[1][0]).toUpperCase() : (p[0] ?? '?').slice(0, 2);
 }
