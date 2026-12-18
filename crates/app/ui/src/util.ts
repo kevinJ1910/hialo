@@ -65,6 +65,9 @@ const IMG_MINIATURA = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico'
 export const tieneMiniatura = (e: Entrada): boolean => !e.es_dir && (IMG_MINIATURA.has(e.extension) || e.extension === 'svg');
 export const EXT_TEXTO = new Set(['txt', 'md', 'log', 'json', 'csv', 'xml', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'rs', 'js', 'ts', 'tsx', 'jsx', 'py', 'java', 'c', 'h', 'cpp', 'cs', 'go', 'html', 'css', 'sh', 'ps1', 'bat', 'sql', 'vue', 'kt']);
 
+/** Documentos de Office que la vista previa sabe leer (ver crates/app/src/office.rs). */
+export const EXT_OFFICE = new Set(['docx', 'xlsx', 'xlsm']);
+
 export const EXT_AUDIO = new Set(['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus', 'weba']);
 export const EXT_VIDEO = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv']);
 
@@ -76,7 +79,7 @@ export function clasePrevia(e: Entrada): ClasePrevia {
   if (e.extension === 'pdf') return 'pdf';
   if (EXT_AUDIO.has(e.extension)) return 'audio';
   if (EXT_VIDEO.has(e.extension)) return 'video';
-  if (EXT_TEXTO.has(e.extension) || e.extension === 'markdown') return 'documento';
+  if (EXT_TEXTO.has(e.extension) || EXT_OFFICE.has(e.extension) || e.extension === 'markdown') return 'documento';
   return 'ninguna';
 }
 

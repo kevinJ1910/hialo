@@ -9,12 +9,18 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>⬇ Descargar para Windows</b></a> ·
+  <a href="https://youtu.be/tPK9wD64UDY"><b>▶ Ver el video</b></a> ·
   <a href="#características">Características</a> ·
   <a href="#compilar-desde-el-código">Compilar</a> ·
   <a href="#contribuir">Contribuir</a>
 </p>
 
 <p align="center"><img src="docs/capturas/principal.png" alt="Ventana principal de Hialo con la lista de archivos y la vista previa de un documento Markdown"></p>
+
+<p align="center">
+  <a href="https://youtu.be/tPK9wD64UDY"><img src="https://img.youtube.com/vi/tPK9wD64UDY/maxresdefault.jpg" width="640" alt="Video de presentación de Hialo en YouTube"></a><br>
+  <sub>▶ <a href="https://youtu.be/tPK9wD64UDY">Mira Hialo en acción en YouTube</a></sub>
+</p>
 
 **Hialo** (del griego *hyalos*, vidrio) quiere ser lo que el Explorador de Windows podría ser: abre carpetas con 100 000 archivos al instante, busca en todo el disco mientras escribes, nunca se congela al copiar y deja que lo adaptes a tu gusto. Todo el trabajo pesado se hace en Rust; la interfaz solo pinta.
 
@@ -60,7 +66,7 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 - **Paleta de comandos** (Ctrl+K) para hacer cualquier cosa desde el teclado.
 
 ### Ver
-- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio): imágenes, PDF, Markdown, código con resaltado de sintaxis, audio y video.
+- **Vista previa** (Alt+P) y **vista rápida** a pantalla completa (Espacio): imágenes, PDF, documentos de Word (.docx), hojas de Excel (.xlsx), Markdown, código con resaltado de sintaxis, audio y video.
 - **Galería** de miniaturas grandes.
 - **Mapa de uso de disco** (Ctrl+Shift+M) para ver qué ocupa más y enviarlo a la papelera desde ahí.
 
@@ -111,7 +117,7 @@ Hialo funciona sin conexión y no envía datos de uso. El índice de búsqueda, 
 | Ctrl+\\ / Ctrl+Shift+\\ | Dividir a la derecha / abajo |
 | Ctrl+N | Ventana nueva |
 | Ctrl+L / Ctrl+F | Escribir ruta / buscar |
-| Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir |
+| Alt+← / Alt+→ / Alt+↑ | Atrás / adelante / subir (también con los botones laterales del ratón) |
 | F2 / Supr / Ctrl+Shift+N | Renombrar / papelera / nueva carpeta |
 | Alt+Z / Alt+X | Comprimir en `.zip` / extraer `.zip` aquí |
 | Espacio / Alt+P | Vista rápida / panel de vista previa |

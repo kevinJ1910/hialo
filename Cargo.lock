@@ -2424,6 +2424,7 @@ dependencies = [
  "percent-encoding",
  "portable-pty",
  "pulldown-cmark",
+ "quick-xml",
  "rayon",
  "semver",
  "serde",
@@ -2437,6 +2438,7 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

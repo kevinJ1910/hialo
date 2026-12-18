@@ -275,6 +275,10 @@ class Simulacion {
       case 'carpeta_padre': { const p = partes(a.ruta); return p.length ? 'C:\\' + p.slice(0, -1).join(S) : null; }
       case 'info': { const n = nodo(a.ruta); return n ? entrada(a.ruta, partes(a.ruta).pop() ?? 'C:', n, this.tamanos) : null; }
       case 'previa': {
+        if (/\.docx$/i.test(a.ruta))
+          return { tipo: 'word', lenguaje: 'Word', truncado: false, html: '<h1>Informe trimestral</h1><p>Resumen de <strong>ventas</strong> del tercer trimestre.</p><ul><li>Crecimiento del 12 %</li><li>Nuevos clientes: 48</li></ul><table><tr><td>Región</td><td>Ventas</td></tr><tr><td>Norte</td><td>18 400</td></tr></table>' };
+        if (/\.xlsx$/i.test(a.ruta))
+          return { tipo: 'hoja', lenguaje: 'Excel · 2 hojas', truncado: false, html: '<section class="hoja"><h4>Ventas</h4><div class="tabla-hoja"><table><thead><tr><th></th><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><th>1</th><td>Producto</td><td>Unidades</td><td>Precio</td></tr><tr><th>2</th><td>Café</td><td class="num">120</td><td class="num">4.5</td></tr><tr><th>3</th><td>Té</td><td class="num">80</td><td class="num">3.2</td></tr></tbody></table></div></section><section class="hoja"><h4>Notas</h4><p><em>Hoja vacía.</em></p></section>' };
         if (String(a.ruta).endsWith('.md'))
           return { tipo: 'markdown', lenguaje: 'Markdown', truncado: false, html: '<h1>Hialo</h1><p>Explorador de archivos <strong>rápido</strong> hecho en Rust.</p><ul><li>Búsqueda instantánea</li><li>Vista previa</li></ul><pre><code>cargo run</code></pre>' };
         if (/\.(rs|ts|json|toml)$/.test(a.ruta))

@@ -74,9 +74,14 @@ function Documento(props: { entrada: Entrada; alMedir?: (t: string) => void }) {
         {(p) => (
           <>
             {/* El HTML lo genera Rust y nunca incluye HTML del archivo (ver crates/app/src/previa.rs). */}
-            <Show when={p().tipo === 'markdown'} fallback={<pre class="c-codigo" innerHTML={p().html} />}>
-              <article class="c-md" innerHTML={p().html} />
-            </Show>
+            <Switch fallback={<pre class="c-codigo" innerHTML={p().html} />}>
+              <Match when={p().tipo === 'markdown' || p().tipo === 'word'}>
+                <article class={p().tipo === 'word' ? 'c-md c-word' : 'c-md'} innerHTML={p().html} />
+              </Match>
+              <Match when={p().tipo === 'hoja'}>
+                <div class="c-hoja" innerHTML={p().html} />
+              </Match>
+            </Switch>
             <Show when={p().truncado}>
               <div class="c-truncado">Se muestra solo el principio del archivo.</div>
             </Show>
