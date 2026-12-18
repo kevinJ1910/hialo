@@ -9,12 +9,18 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>⬇ Descargar para Windows</b></a> ·
+  <a href="https://youtu.be/tPK9wD64UDY"><b>▶ Ver el video</b></a> ·
   <a href="#características">Características</a> ·
   <a href="#compilar-desde-el-código">Compilar</a> ·
   <a href="#contribuir">Contribuir</a>
 </p>
 
 <p align="center"><img src="docs/capturas/principal.png" alt="Ventana principal de Hialo con la lista de archivos y la vista previa de un documento Markdown"></p>
+
+<p align="center">
+  <a href="https://youtu.be/tPK9wD64UDY"><img src="https://img.youtube.com/vi/tPK9wD64UDY/maxresdefault.jpg" width="640" alt="Video de presentación de Hialo en YouTube"></a><br>
+  <sub>▶ <a href="https://youtu.be/tPK9wD64UDY">Mira Hialo en acción en YouTube</a></sub>
+</p>
 
 **Hialo** (del griego *hyalos*, vidrio) quiere ser lo que el Explorador de Windows podría ser: abre carpetas con 100 000 archivos al instante, busca en todo el disco mientras escribes, nunca se congela al copiar y deja que lo adaptes a tu gusto. Todo el trabajo pesado se hace en Rust; la interfaz solo pinta.
 
