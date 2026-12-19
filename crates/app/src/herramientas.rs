@@ -444,6 +444,8 @@ pub struct EstadoTerminal {
 pub struct Terminal {
     id: u32,
     interprete: String,
+    /// Compilación de Windows, para que xterm.js redibuje igual que ConPTY (ver Terminal.tsx).
+    windows: Option<u32>,
 }
 
 fn tamano(columnas: u16, filas: u16) -> PtySize {
@@ -500,7 +502,11 @@ pub fn abrir_terminal(
     let interprete = Interprete::de(&programa);
     tracing::info!(id, programa = %programa.display(), "terminal abierta");
     terminales.sesiones.lock().insert(id, Sesion { maestro: par.master, escritor, hijo, interprete });
-    Ok(Terminal { id, interprete: programa.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() })
+    Ok(Terminal {
+        id,
+        interprete: programa.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        windows: hialo_platform::compilacion_windows(),
+    })
 }
 
 #[tauri::command]

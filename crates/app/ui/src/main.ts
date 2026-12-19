@@ -24,6 +24,7 @@ import { modalAbierto } from './componentes/Dialogo';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { buscarActualizaciones, iniciarActualizaciones } from './componentes/Actualizar';
 import { iniciarRaton } from './raton';
+import { abrirPropiedades } from './shell';
 import { abrirEspacio, abrirEtiquetar, crearMarca, guardarEspacio, iniciarOrganizar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
 import { abrirRenombrado } from './componentes/Renombrar';
@@ -112,6 +113,7 @@ function comandos(): Comando[] {
     g('recargar', 'Actualizar', nav, ['F5'], (p) => void p.recargar(), true),
     g('atras', 'Atrás', nav, ['Alt+ArrowLeft'], (p) => p.atras()),
     g('adelante', 'Adelante', nav, ['Alt+ArrowRight'], (p) => p.adelante()),
+    g('propiedades', 'Propiedades', nav, ['Alt+Intro'], (p) => abrirPropiedades(p.tab.sel.size === 1 ? p.seleccion()[0] : p.ruta)),
     g('arriba', 'Carpeta superior', nav, ['Alt+ArrowUp', 'Backspace'], (p) => void p.arriba()),
     g('vistaRapida', 'Vista rápida', nav, ['Espacio'], (p) => p.tab.sel.size === 1 && vistaRapida(p, p.seleccion()[0])),
     g('nuevaCarpeta', 'Nueva carpeta', ed, ['Ctrl+Shift+N'], (p) => void p.nuevaCarpeta(), true),

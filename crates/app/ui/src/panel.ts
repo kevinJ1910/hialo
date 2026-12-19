@@ -13,6 +13,7 @@ import { abrirSincronizacion } from './componentes/Sincronizar';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { abrirEtiquetar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
+import { itemPropiedades, opcionesSistema } from './shell';
 import { abrirRenombrado } from './componentes/Renombrar';
 import { esVirtual, idDeRuta, org } from './org';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
@@ -791,6 +792,8 @@ export class Panel {
     const items: ItemMenu[] = [
       { texto: 'Abrir', icono: '↗', atajo: 'Intro', accion: () => sel.forEach((e) => this.abrir(e.ruta, sel.length > 1)) },
     ];
+    const sistema = opcionesSistema(sel.map((e) => e.ruta), una ? una.es_dir : null, x, y);
+    items.push(...sistema.arriba);
     if (dirs.length) {
       items.push({ texto: 'Abrir en nueva pestaña', icono: '⧉', accion: () => dirs.forEach((d) => void this.nuevaPestana(d.ruta, false)) });
       items.push({ texto: 'Abrir en vista dividida', icono: '◫', accion: () => bus.emit('dividir', { panel: this, ruta: dirs[0].ruta }) });
@@ -806,6 +809,7 @@ export class Panel {
     items.push({ texto: una ? `Comprimir «${una.nombre}» en .zip` : `Comprimir ${sel.length} elementos en .zip`, icono: '🗜', atajo: atajoDe('comprimir'), accion: () => this.comprimir() });
     if (una) items.push({ texto: 'Renombrar', icono: '✎', atajo: atajoDe('renombrar'), accion: () => this.renombrar() });
     else if (sel.length > 1) items.push({ texto: `Renombrar ${sel.length} elementos…`, icono: '✎', atajo: atajoDe('renombrar'), accion: () => abrirRenombrado(sel.map((e) => e.ruta)) });
+    items.push('-', ...sistema.abajo);
     items.push('-', { texto: 'Abrir en mi editor', icono: '✎', atajo: atajoDe('editor'), accion: () => void abrirEnEditor(sel.map((e) => e.ruta)) });
     const cambio = una && !una.es_dir && this.git && !this.tab.busqueda ? this.git.cambios[una.nombre] : undefined;
     if (una && cambio && cambio !== 'ignorado') items.push({ texto: 'Ver cambios (Git)…', icono: '±', accion: () => abrirDiff(una.ruta) });
@@ -834,6 +838,7 @@ export class Panel {
         accion: () => void api.marcar(sel.map((e) => e.ruta), coleccion.id, false).then(() => bus.emit('marcas', null)),
       });
     items.push('-', { texto: 'Eliminar', icono: '🗑', atajo: atajoDe('eliminar'), peligro: true, accion: () => this.eliminar() });
+    if (una) items.push('-', itemPropiedades(una.ruta));
     menu(x, y, items);
   }
 
@@ -873,6 +878,7 @@ export class Panel {
       { texto: 'Nueva bóveda cifrada…', icono: '🔐', accion: () => crearBoveda(this.ruta) },
       { texto: 'Sincronizar con otra unidad…', icono: '⇄', accion: () => abrirSincronizacion(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: atajoDe('recargar'), accion: () => void this.recargar() },
+      ...(esVirtual(this.ruta) ? [] : (['-', itemPropiedades(this.ruta)] as ItemMenu[])),
     ]);
   }
 

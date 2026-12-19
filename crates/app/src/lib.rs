@@ -13,6 +13,7 @@ mod plugins;
 mod previa;
 mod registro;
 mod seguridad;
+mod shell;
 
 use hialo_core::cola::{Cola, EstadoTarea, Trabajo};
 use hialo_core::config::{Config, Rutas};
@@ -662,6 +663,12 @@ pub fn run() {
             herramientas::limpiar_proyectos,
             herramientas::editores,
             herramientas::abrir_en_editor,
+            shell::propiedades,
+            shell::accion_shell,
+            shell::fondo_escritorio,
+            shell::crear_acceso_directo,
+            shell::opciones_windows,
+            shell::ejecutar_opcion_windows,
             herramientas::abrir_terminal,
             herramientas::escribir_terminal,
             herramientas::redimensionar_terminal,

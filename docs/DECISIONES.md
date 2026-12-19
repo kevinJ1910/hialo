@@ -413,3 +413,20 @@ hasta 24 MB como mucho y la vista se corta a 8 hojas, 300 filas y 40 columnas, p
 enorme o una bomba de compresión no bloqueen la app. Se descartó `calamine` porque solo resolvía Excel y
 añadía más código del necesario; las fechas y los formatos numéricos de Excel se muestran como valores
 sin formato.
+
+## D-044 · El menú contextual de Windows a través de `Shell.Application`, sin `unsafe`
+
+Propiedades, «Abrir con», el fondo de escritorio y las opciones que el sistema y los programas
+instalados añaden al menú del Explorador viven en interfaces COM del shell. Llamarlas desde Rust exige
+código `unsafe`, que el proyecto prohíbe, así que las ejecuta un PowerShell oculto
+(`CREATE_NO_WINDOW`) con `Shell.Application`: `InvokeVerb` para las acciones estándar
+(`properties`, `openas`, `runas`, `print`), `Verbs()` y `DoIt()` para «Más opciones de Windows…» y
+`SystemParametersInfo` para el fondo. La ruta y la opción van en variables de entorno, nunca dentro
+del script, así que un nombre de archivo no puede inyectar órdenes. Ventanas como Propiedades viven
+dentro de ese proceso, que espera a que se cierren (como mucho una hora) buscando sus ventanas
+visibles. Coste: lanzar PowerShell tarda unos cientos de milisegundos y listar las opciones de un
+archivo, 1 o 2 segundos, por eso «Más opciones de Windows…» se carga solo al pedirlo.
+
+La terminal también cambia: xterm.js recibe `windowsPty` (ConPTY y la compilación de Windows) para
+no recolocar las líneas a la vez que ConPTY, que era lo que superponía el texto escrito; lo tecleado
+se envía en orden y agrupado, y solo se redimensiona cuando el panel deja de cambiar de tamaño.
