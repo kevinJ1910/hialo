@@ -15,9 +15,13 @@ const ext = (ruta: string): string => {
 
 const error = (e: unknown) => aviso(String(e), true);
 
-/** «Copiar como ruta», igual que el Explorador: cada ruta entre comillas, una por línea. */
-function copiarComoRuta(rutas: string[]): void {
-  void navigator.clipboard.writeText(rutas.map((r) => `"${r}"`).join('\r\n')).then(
+/**
+ * Copia las rutas al portapapeles, una por línea. `comillas`: entre comillas, como «Copiar como ruta»
+ * del Explorador (útil para pegarlas en una consola).
+ */
+export function copiarRutas(rutas: string[], comillas = false): void {
+  if (!rutas.length) return;
+  void navigator.clipboard.writeText(rutas.map((r) => (comillas ? `"${r}"` : r)).join('\r\n')).then(
     () => aviso(rutas.length === 1 ? 'Ruta copiada' : `${rutas.length} rutas copiadas`),
     () => aviso('No se pudo copiar al portapapeles', true),
   );
@@ -56,7 +60,9 @@ export function opcionesSistema(rutas: string[], unaEsCarpeta: boolean | null, x
       });
     if (EXT_IMPRIMIBLE.has(e)) arriba.push({ texto: 'Imprimir', icono: '🖶', accion: () => void api.accionShell(una, 'print').catch(error) });
   }
-  abajo.push({ texto: rutas.length === 1 ? 'Copiar como ruta' : `Copiar ${rutas.length} rutas`, icono: '⎘', accion: () => copiarComoRuta(rutas) });
+  const varias = rutas.length > 1 ? ` (${rutas.length})` : '';
+  abajo.push(itemCopiarRuta(rutas));
+  abajo.push({ texto: `Copiar como ruta entre comillas${varias}`, icono: '❝', accion: () => copiarRutas(rutas, true) });
   if (una) {
     abajo.push({
       texto: 'Crear acceso directo',
@@ -66,6 +72,12 @@ export function opcionesSistema(rutas: string[], unaEsCarpeta: boolean | null, x
     abajo.push({ texto: 'Más opciones de Windows…', icono: '⊞', accion: () => void masOpciones(x, y, una) });
   }
   return { arriba, abajo };
+}
+
+/** «Copiar ruta»: la ruta tal cual, sin comillas. */
+export function itemCopiarRuta(rutas: string[]): ItemMenu {
+  const texto = rutas.length > 1 ? `Copiar ${rutas.length} rutas` : 'Copiar ruta';
+  return { texto, icono: '⎘', atajo: atajoDe('copiarRuta'), accion: () => copiarRutas(rutas) };
 }
 
 /** «Propiedades» de Windows para un elemento (o la carpeta abierta). */

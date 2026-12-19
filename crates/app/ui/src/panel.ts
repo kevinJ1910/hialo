@@ -13,7 +13,7 @@ import { abrirSincronizacion } from './componentes/Sincronizar';
 import { abrirDuplicados } from './componentes/Duplicados';
 import { abrirEtiquetar } from './componentes/Organizar';
 import { abrirReglas } from './componentes/Reglas';
-import { itemPropiedades, opcionesSistema } from './shell';
+import { itemCopiarRuta, itemPropiedades, opcionesSistema } from './shell';
 import { abrirRenombrado } from './componentes/Renombrar';
 import { esVirtual, idDeRuta, org } from './org';
 import { iniciarArrastreArchivos, iniciarArrastrePestana } from './arrastre';
@@ -878,7 +878,7 @@ export class Panel {
       { texto: 'Nueva bóveda cifrada…', icono: '🔐', accion: () => crearBoveda(this.ruta) },
       { texto: 'Sincronizar con otra unidad…', icono: '⇄', accion: () => abrirSincronizacion(this.ruta) },
       { texto: 'Actualizar', icono: '⟳', atajo: atajoDe('recargar'), accion: () => void this.recargar() },
-      ...(esVirtual(this.ruta) ? [] : (['-', itemPropiedades(this.ruta)] as ItemMenu[])),
+      ...(esVirtual(this.ruta) ? [] : (['-', itemCopiarRuta([this.ruta]), itemPropiedades(this.ruta)] as ItemMenu[])),
     ]);
   }
 
