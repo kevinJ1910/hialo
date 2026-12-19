@@ -168,6 +168,15 @@ mod pruebas_papelera {
     }
 }
 
+/// Número de compilación de Windows (p. ej. 26100); `None` fuera de Windows o si no se sabe.
+/// La terminal lo necesita para saber cómo redibuja ConPTY las líneas al cambiar de tamaño.
+pub fn compilacion_windows() -> Option<u32> {
+    if !cfg!(windows) {
+        return None;
+    }
+    sysinfo::System::kernel_version().and_then(|v| v.rsplit('.').next().and_then(|n| n.trim().parse().ok()))
+}
+
 /// Número de procesos cuyo padre es `pid`. Sirve para saber si una terminal tiene un programa en
 /// marcha (y entonces no escribir en ella).
 pub fn procesos_hijos(pid: u32) -> usize {

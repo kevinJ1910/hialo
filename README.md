@@ -82,8 +82,9 @@ Para desinstalar, usa *Configuración › Aplicaciones* como con cualquier otro 
 
 ### Para programadores
 - **Git**: rama, commits pendientes y estado de cada archivo en la lista, con diff rápido.
-- **Terminal integrada** (Ctrl+`) que sigue la carpeta que estás viendo.
+- **Terminal integrada** (Ctrl+`) que sigue la carpeta que estás viendo. Ctrl+C copia lo seleccionado (sin selección, interrumpe), Ctrl+V pega y el clic derecho copia o pega, como en la consola de Windows.
 - **Limpieza de proyectos**: muestra cuánto ocupan `node_modules`, `target`, cachés y compilaciones, y los envía a la papelera.
+- **Menú contextual completo**: además de lo propio de Hialo, *Abrir con*, *Propiedades* (Alt+Intro), *Establecer como fondo de escritorio*, *Imprimir*, *Ejecutar como administrador*, *Copiar ruta* (Ctrl+Shift+C; sin nada seleccionado, la de la carpeta abierta), *Copiar como ruta entre comillas*, *Crear acceso directo* y *Más opciones de Windows…*, con todo lo que el sistema y tus programas añaden al menú del Explorador (PowerRename, Compartir, Enviar a…).
 - **Abrir en mi editor** (Ctrl+Shift+E): VS Code, Antigravity, Cursor, Windsurf, Zed o el que configures. Los encuentra aunque el instalador no los haya añadido al PATH.
 
 ### Proteger tus archivos
@@ -126,6 +127,8 @@ Hialo funciona sin conexión y no envía datos de uso. El índice de búsqueda, 
 | Ctrl+Shift+M | Mapa de uso de disco |
 | Ctrl+` | Mostrar u ocultar la terminal |
 | Ctrl+Shift+E | Abrir en mi editor |
+| Ctrl+Shift+C | Copiar ruta |
+| Alt+Intro | Propiedades |
 | F5 | Actualizar |
 
 Todos se pueden cambiar en *Ajustes › Teclado*.

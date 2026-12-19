@@ -379,6 +379,12 @@ class Simulacion {
         { programa: 'notepad', nombre: 'Bloc de notas', ruta: 'C:\\Windows\\notepad.exe' },
       ];
       case 'abrir_en_editor': this.ultimoEditor = a.rutas; return this.config.herramientas.editor === 'antigravity-ide' ? 'Antigravity IDE' : 'Visual Studio Code';
+      // Menú de Windows: en el navegador solo se simula.
+      case 'propiedades': case 'accion_shell': case 'fondo_escritorio': case 'ejecutar_opcion_windows': return;
+      case 'crear_acceso_directo': return `${a.ruta} - Acceso directo.lnk`;
+      case 'opciones_windows':
+        await new Promise((r) => setTimeout(r, 400));
+        return ['Editar en el Bloc de notas', 'Cambiar nombre con PowerRename', 'Agregar a Favoritos', 'Compartir', 'Restaurar versiones anteriores', 'Enviar a'].map((t) => ({ nombre: t, texto: t }));
       case 'buscar_actualizacion': return {
         actual: __VERSION__, version: '0.6.0', disponible: true, pagina: 'https://github.com/kevinJ1910/hialo/releases/tag/v0.6.0',
         fecha: new Date().toISOString(), tamano: 11_600_000,
@@ -394,7 +400,7 @@ class Simulacion {
         const id = ++this.sigTerminal;
         this.terminales.set(id, { salida: a.salida, carpeta: a.carpeta });
         setTimeout(() => this.ecoTerminal(id, `Terminal simulada en ${a.carpeta}\r\n> `), 10);
-        return { id, interprete: 'pwsh' };
+        return { id, interprete: 'pwsh', windows: 26100 };
       }
       case 'escribir_terminal': this.ecoTerminal(a.id, String(a.datos).replace(/\r/g, '\r\n> ')); return;
       case 'terminal_ir': { const t = this.terminales.get(a.id); if (t) (t.carpeta = a.carpeta), this.ecoTerminal(a.id, `Set-Location '${a.carpeta}'\r\n> `); return 'hecho'; }

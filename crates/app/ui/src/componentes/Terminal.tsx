@@ -34,27 +34,119 @@ function colores(): Record<string, string> {
 
 async function crearXterm(): Promise<void> {
   const [{ Terminal }, { FitAddon }] = await Promise.all([import('@xterm/xterm'), import('@xterm/addon-fit'), import('@xterm/xterm/css/xterm.css')]);
-  xterm = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, "DejaVu Sans Mono", monospace', fontSize: 13, cursorBlink: true, allowProposedApi: false, theme: colores(), scrollback: 5000 });
+  xterm = new Terminal({
+    fontFamily: 'Cascadia Mono, Consolas, "DejaVu Sans Mono", monospace',
+    fontSize: 13,
+    cursorBlink: true,
+    allowProposedApi: false,
+    theme: colores(),
+    scrollback: 5000,
+    // En Windows la terminal corre sobre ConPTY, que redibuja él mismo las líneas al cambiar de
+    // tamaño. Sin esto xterm.js también las recoloca y el texto escrito se superpone.
+    windowsPty: navigator.userAgent.includes('Windows') ? { backend: 'conpty' } : undefined,
+  });
   ajuste = new FitAddon();
   xterm.loadAddon(ajuste);
   xterm.open(lienzo);
+  xterm.attachCustomKeyEventHandler(teclaPortapapeles);
   xterm.onData((d) => {
     if (terminada()) {
       if (d === '\r') void reiniciar();
       return;
     }
-    if (id !== null) void api.escribirTerminal(id, d).catch(() => {});
+    escribir(d);
   });
   xterm.onResize(({ cols, rows }) => id !== null && void api.redimensionarTerminal(id, cols, rows).catch(() => {}));
-  new ResizeObserver(() => abierta() && ajuste?.fit()).observe(lienzo);
+  // Clic derecho, como en la consola de Windows: copia la selección o, si no hay, pega.
+  lienzo.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (xterm?.hasSelection()) copiarSeleccion();
+    else void pegarPortapapeles();
+  });
+  // Ajustar mientras el panel se anima o se arrastra provoca muchos redimensionados seguidos, y
+  // ConPTY redibuja con cada uno: se espera a que el tamaño se quede quieto.
+  let t = 0;
+  new ResizeObserver(() => {
+    clearTimeout(t);
+    t = window.setTimeout(ajustar, 90);
+  }).observe(lienzo);
+}
+
+/** Ajusta columnas y filas al hueco, si la terminal está visible y tiene tamaño. */
+function ajustar(): void {
+  if (!abierta() || lienzo.clientHeight < 30 || lienzo.clientWidth < 60) return;
+  ajuste?.fit();
+}
+
+// Lo que se escribe se envía en orden y agrupado: con teclas muy seguidas, cada llamada esperaba su
+// turno por separado y podían llegar desordenadas.
+let porEnviar = '';
+let enviando = false;
+function escribir(d: string): void {
+  porEnviar += d;
+  if (enviando) return;
+  enviando = true;
+  void (async () => {
+    while (porEnviar && id !== null) {
+      const lote = porEnviar;
+      porEnviar = '';
+      await api.escribirTerminal(id, lote).catch(() => {});
+    }
+    porEnviar = '';
+    enviando = false;
+  })();
+}
+
+function copiarSeleccion(): void {
+  const t = xterm?.getSelection() ?? '';
+  if (!t) return;
+  void navigator.clipboard.writeText(t).then(
+    () => xterm?.clearSelection(),
+    () => aviso('No se pudo copiar al portapapeles', true),
+  );
+}
+
+async function pegarPortapapeles(): Promise<void> {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (t) xterm?.paste(t);
+  } catch {
+    aviso('No se pudo leer el portapapeles', true);
+  }
+}
+
+/**
+ * Ctrl+C copia si hay texto seleccionado (si no, interrumpe el programa, como siempre) y Ctrl+V
+ * pega. También Ctrl+Mayús+C / Ctrl+Mayús+V, como en Windows Terminal.
+ */
+function teclaPortapapeles(e: KeyboardEvent): boolean {
+  if (!e.ctrlKey || e.altKey || e.metaKey) return true;
+  const k = e.key.toLowerCase();
+  if (k === 'c' && (e.shiftKey || xterm?.hasSelection())) {
+    if (e.type === 'keydown') {
+      e.preventDefault();
+      copiarSeleccion();
+    }
+    return false;
+  }
+  if (k === 'v') {
+    // Sin cancelar la tecla: el navegador lanza el evento «pegar» y xterm.js lo envía tal cual
+    // (con pegado entre corchetes si el intérprete lo admite).
+    return false;
+  }
+  return true;
 }
 
 async function iniciarSesion(ruta: string): Promise<void> {
   if (!xterm) await crearXterm();
-  ajuste?.fit();
+  // Recién abierto, el panel aún se está desplegando: se arranca el intérprete con el tamaño final
+  // para que no tenga que redibujarlo todo justo después.
+  if (lienzo.clientHeight < 60) await new Promise((r) => setTimeout(r, 280));
+  ajustar();
   setTerminada(false);
   setNota('');
   const t = await api.abrirTerminal(ruta, xterm!.cols, xterm!.rows, (d) => xterm?.write(d));
+  if (t.windows) xterm!.options.windowsPty = { backend: 'conpty', buildNumber: t.windows };
   id = t.id;
   setInterprete(t.interprete);
   setCarpeta(ruta);
@@ -77,7 +169,7 @@ export function abrirTerminal(ruta: string): void {
   });
   void arrancando.then(async () => {
     if (id !== null && ruta !== carpeta()) await ir(ruta, true);
-    ajuste?.fit();
+    ajustar();
     xterm?.focus();
   });
 }
@@ -130,7 +222,7 @@ function Barra() {
       tirador.onpointerup = () => {
         tirador.onpointermove = null;
         localStorage.setItem('terminal-alto', String(alto()));
-        ajuste?.fit();
+        ajustar();
       };
     };
   });

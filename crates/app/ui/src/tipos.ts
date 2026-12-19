@@ -262,7 +262,8 @@ export interface Editor { programa: string; nombre: string; ruta: string }
 export interface Herramientas { editor: string; argumentos: string[]; terminal: string; seguir_carpeta: boolean }
 /** Configuración de config.toml (solo lo que usa la interfaz; el resto se conserva tal cual). */
 export interface Config { herramientas: Herramientas; [otro: string]: unknown }
-export interface Terminal { id: number; interprete: string }
+/** `windows`: número de compilación de Windows (la terminal corre sobre ConPTY); null en otros sistemas. */
+export interface Terminal { id: number; interprete: string; windows: number | null }
 export type SeguirTerminal = 'hecho' | 'ocupada' | 'no_citable';
 
 // ---------------------------------------------------------------- fase 6: versiones, bóveda, sincronización

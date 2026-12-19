@@ -117,6 +117,13 @@ export const api = {
   editores: () => llamar<Editor[]>('editores'),
   /** Devuelve el nombre del editor usado. */
   abrirEnEditor: (rutas: string[]) => llamar<string>('abrir_en_editor', { rutas }),
+  // Menú contextual de Windows (shell.rs).
+  propiedades: (ruta: string) => llamar<void>('propiedades', { ruta }),
+  accionShell: (ruta: string, accion: 'openas' | 'runas' | 'print' | 'edit') => llamar<void>('accion_shell', { ruta, accion }),
+  fondoEscritorio: (ruta: string) => llamar<void>('fondo_escritorio', { ruta }),
+  crearAccesoDirecto: (ruta: string) => llamar<string>('crear_acceso_directo', { ruta }),
+  opcionesWindows: (ruta: string) => llamar<{ nombre: string; texto: string }[]>('opciones_windows', { ruta }),
+  ejecutarOpcionWindows: (ruta: string, nombre: string) => llamar<void>('ejecutar_opcion_windows', { ruta, nombre }),
   /** La salida de la terminal llega en bruto (bytes) por `salida`. */
   abrirTerminal: (carpeta: string, columnas: number, filas: number, salida: (datos: Uint8Array) => void) => {
     if (!nativo) return llamar<Terminal>('abrir_terminal', { carpeta, columnas, filas, salida });
