@@ -53,6 +53,7 @@
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
+        "installerHooks": "instalador.nsh",
         "languages": [
           "Spanish"
         ]
